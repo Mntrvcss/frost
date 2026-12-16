@@ -1,0 +1,94 @@
+/* X "Quiet dock" (Figma 111:351 D). */
+
+/* Left column: X's own collapsed (icon-only) sidebar mode. */
+.ocw-x-left { --x-sidebar-expanded: 0 !important; }
+.ocw-x-dock {
+  top: calc(50vh - 260px) !important;
+  height: auto !important;
+  width: 64px !important;
+  margin: 0 28px 0 auto !important;
+  padding: 8px 0 12px !important;
+  align-items: center !important;
+  border-radius: 32px;
+  background: rgb(255 255 255 / 0.05);
+  border: 1px solid rgb(255 255 255 / 0.07);
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.06);
+  -webkit-backdrop-filter: blur(20px);
+  backdrop-filter: blur(20px);
+}
+.ocw-x-dock > * { width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; justify-content: center !important; align-items: center !important; }
+.ocw-x-dock > div:first-child { height: 52px !important; }
+.ocw-x-dock > div:first-child > a { margin: 0 !important; }
+.ocw-x-dock [class*="container-type"] { container-type: normal !important; flex: none !important; min-height: 0 !important; }
+.ocw-x-dock nav[aria-label="Primary"] { align-items: center !important; overflow: visible !important; -webkit-mask: none !important; mask: none !important; padding: 0 !important; gap: 2px; }
+.ocw-x-dock nav[aria-label="Primary"] > a,
+.ocw-x-dock nav[aria-label="Primary"] > button { width: 44px !important; height: 44px !important; justify-content: center !important; margin: 0 !important; }
+.ocw-x-dock nav[aria-label="Primary"] > :is(a, button) > span { padding: 8px !important; border-radius: 14px !important; }
+.ocw-x-dock nav[aria-label="Primary"] svg { width: 22px !important; height: 22px !important; }
+.ocw-x-dock nav[aria-label="Primary"] > :is(a, button):not([aria-current="page"]) svg { opacity: 0.62; transition: opacity 0.15s ease; }
+.ocw-x-dock nav[aria-label="Primary"] > :is(a, button):hover svg { opacity: 1; }
+.ocw-x-dock nav[aria-label="Primary"] > a[aria-current="page"] > span { background: rgb(255 255 255 / 0.1) !important; }
+/* Trimmed dock: Home, Explore, Notifications, Chat, Profile, More. */
+.ocw-x-dock nav[aria-label="Primary"] > a:is([aria-label="Calls"], [aria-label="Grok"], [aria-label="History"], [aria-label="Creator Studio"], [aria-label="Articles"], [data-testid="premium-signup-tab"]) { display: none !important; }
+/* Post: white circle with the compose icon. */
+.ocw-x-dock div:has(> #sidebar-compose-post) { padding: 10px 0 4px !important; display: flex !important; justify-content: center !important; }
+#sidebar-compose-post { width: 44px !important; height: 44px !important; min-width: 0 !important; padding: 0 !important; border-radius: 50% !important; justify-content: center !important; box-shadow: 0 6px 18px rgb(0 0 0 / 0.35); }
+/* Account: avatar only. */
+.ocw-x-dock button[aria-label="Account menu"] { width: 44px !important; height: 44px !important; padding: 2px !important; margin: 4px auto 0 !important; justify-content: center !important; border-radius: 50% !important; }
+.ocw-x-dock button[aria-label="Account menu"] > :not(:first-child) { display: none !important; }
+
+/* Header tabs: segmented glass pill. */
+main header.x-page-header-surface { background: rgb(0 0 0 / 0.7) !important; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
+main header [role="tablist"] {
+  width: fit-content !important; margin: 6px auto !important; padding: 4px !important; gap: 2px;
+  height: 44px !important; box-sizing: border-box; border-radius: 22px;
+  background: rgb(255 255 255 / 0.04); border: 1px solid rgb(255 255 255 / 0.07);
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.05);
+}
+main header [role="tablist"] > button { flex: none !important; height: 34px !important; min-width: 0 !important; padding: 0 18px !important; border-radius: 17px !important; color: #71767b; transition: background-color 0.15s ease, color 0.15s ease; }
+main header [role="tablist"] > button:hover { background: rgb(255 255 255 / 0.06) !important; color: #e7e9ea; }
+main header [role="tablist"] > button[aria-selected="true"] { background: rgb(255 255 255 / 0.11) !important; color: #e7e9ea; box-shadow: inset 0 1px 0 rgb(255 255 255 / 0.06); }
+main header [role="tablist"] [data-tab-underline] { display: none !important; }
+main header div:has(> [role="tablist"]) { border-bottom-color: rgb(255 255 255 / 0.06) !important; }
+
+/* Right column: search pill + one trends panel. */
+aside form[role="search"] [data-slot="xds-combobox-input-group"] { background: rgb(255 255 255 / 0.045) !important; border-color: rgb(255 255 255 / 0.07) !important; }
+aside section[data-ocw-x="hide"] { display: none !important; }
+aside section[data-ocw-x="keep"] {
+  border-radius: 22px !important;
+  background: rgb(255 255 255 / 0.035) !important;
+  border-color: rgb(255 255 255 / 0.07) !important;
+  box-shadow: 0 18px 40px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.06);
+}
+aside nav[aria-label="Footer"] { opacity: 0.5; }
+main header [role="tablist"] { flex: 0 0 auto !important; }
+main header div:has(> [role="tablist"]) { justify-content: center !important; }
+#sidebar-compose-post .text-headline2 { display: none !important; }
+#sidebar-compose-post > span, #sidebar-compose-post span:has(> svg) { opacity: 1 !important; }
+aside section[data-ocw-x="keep"] { border: 1px solid rgb(255 255 255 / 0.07) !important; }
+
+/* Subtler dividers (feed, composer, header): ~6 % white instead of 15-20 %. */
+:root { --x-border-divider: rgb(255 255 255 / 0.06) !important; --x-border-normal: rgb(255 255 255 / 0.07) !important; }
+
+/* X draws squircle corners (corner-shape: superellipse); our glass surfaces want true round pills. */
+main header [role="tablist"], main header [role="tablist"] > button,
+.ocw-x-dock, .ocw-x-dock *, #sidebar-compose-post,
+aside form[role="search"] *, aside section[data-ocw-x] { corner-shape: round !important; }
+
+/* No lines: X dividers and column borders off; spacing separates posts. */
+:root { --x-border-divider: transparent !important; --x-border-normal: transparent !important; }
+main header [role="tablist"] { border-color: transparent !important; }
+/* Keep a faint outline on cards inside posts (quotes, link cards); columns and header stay borderless. */
+:root { --x-border-normal: rgb(255 255 255 / 0.08) !important; }
+main, main header div:has(> [role="tablist"]) { border-color: transparent !important; }
+
+/* Right column: narrower (300 px) and compact trends (Figma 113:351 G). */
+aside:has(nav[aria-label="Footer"]) { width: 324px !important; min-width: 0 !important; flex: none !important; }
+aside:has(nav[aria-label="Footer"]) > div > div { width: 300px !important; max-width: 300px !important; padding-left: 0 !important; padding-right: 0 !important; margin-left: 24px; }
+aside:has(nav[aria-label="Footer"]) > div > div > * { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }
+aside section[data-ocw-x="keep"] { border-radius: 18px !important; }
+aside section[data-ocw-x="keep"] :is(h1, h2, [role="heading"]) { font-size: 11px !important; line-height: 14px !important; letter-spacing: 0.08em; text-transform: uppercase; color: #71767b !important; font-weight: 600 !important; }
+aside section[data-ocw-x="keep"] > div:first-child { min-height: 0 !important; padding-top: 12px !important; padding-bottom: 4px !important; }
+aside section[data-ocw-x="keep"] [role="link"] { padding: 0 !important; margin: 0 14px 0 16px !important; position: relative; }
+aside section[data-ocw-x="keep"] [role="link"] > div { padding: 10px 0 !important; }
+aside section[data-ocw-x="keep"] li > div { padding: 0 0 4px !important; }

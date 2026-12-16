@@ -1,0 +1,329 @@
+/* YouTube Clean: hides interface parts that are not used. */
+
+/* Left guide: hamburger, mini guide (Home, Shorts, Subscriptions, You) and full drawer. */
+#guide-button,
+ytd-mini-guide-renderer,
+tp-yt-app-drawer#guide,
+#guide { display: none !important; }
+ytd-app[mini-guide-visible] ytd-page-manager,
+ytd-app[guide-persistent-and-visible] ytd-page-manager { margin-left: 0 !important; }
+
+/* Topic chips on Home and on the watch page sidebar. */
+ytd-feed-filter-chip-bar-renderer,
+ytd-rich-grid-renderer > #header,
+#chips-wrapper,
+yt-related-chip-cloud-renderer,
+ytd-watch-next-secondary-results-renderer yt-chip-cloud-renderer { display: none !important; }
+
+/* Masthead: voice search, Create and notifications. */
+#voice-search-button,
+ytd-masthead #buttons > ytd-button-renderer,
+ytd-masthead #buttons > :has(button[aria-label="Crear"]),
+ytd-masthead #buttons > :has(button[aria-label="Create"]),
+ytd-notification-topbar-button-renderer { display: none !important; }
+
+/* Player controls: previous/next, subtitles, theater, cast, miniplayer. */
+.ytp-prev-button,
+.ytp-next-button,
+.ytp-subtitles-button,
+.ytp-size-button,
+.ytp-remote-button,
+.ytp-miniplayer-button { display: none !important; }
+
+/* Under the video: Share and Ask. */
+#top-level-buttons-computed > :has(button[aria-label="Compartir"]),
+#top-level-buttons-computed > :has(button[aria-label="Share"]),
+#top-level-buttons-computed > :has(button[aria-label^="Preguntar"]),
+#top-level-buttons-computed > :has(button[aria-label^="Ask"]),
+#flexible-item-buttons > :has(button[aria-label="Compartir"]),
+#flexible-item-buttons > :has(button[aria-label="Share"]),
+#flexible-item-buttons > :has(button[aria-label^="Preguntar"]),
+#flexible-item-buttons > :has(button[aria-label^="Ask"]) { display: none !important; }
+
+/* Frosted band behind the masthead: sized for the hidden chip bar, so trim it to the masthead. */
+#frosted-glass, #frosted-glass.with-chipbar { height: 56px !important; }
+
+/* ==== Polish (Figma "YouTube polish": 1A, 2A) ========================= */
+:root { --ocw-yt-font: system-ui, "Segoe UI Variable Text", "Segoe UI", sans-serif; --ocw-yt-accent: #a9b8ff; }
+
+/* 2A: watched line as a floating lavender line on thumbnails. */
+.ytThumbnailOverlayProgressBarHostProgressBarFixedToBottom {
+  left: 12px !important; right: 12px !important; bottom: 10px !important;
+  width: auto !important; border-radius: 2px !important; overflow: visible !important;
+}
+.ytThumbnailOverlayProgressBarHostProgressBarSegment,
+.ytThumbnailOverlayProgressBarHostProgressBarActiveSegment,
+.ytThumbnailOverlayProgressBarHostProgressBarInactiveSegment,
+.ytThumbnailOverlayProgressBarHostProgressBarFixedToBottomActiveSegment,
+.ytThumbnailOverlayProgressBarHostProgressBarFixedToBottomInactiveSegment {
+  height: 3px !important; margin: 0 !important;
+}
+.ytThumbnailOverlayProgressBarHostProgressBarLeftSegment {
+  background: var(--ocw-yt-accent) !important;
+  border-radius: 2px 0 0 2px !important;
+  box-shadow: 0 0 6px rgb(169 184 255 / 0.6) !important;
+}
+.ytThumbnailOverlayProgressBarHostProgressBarRightSegment {
+  background: rgb(255 255 255 / 0.18) !important;
+  border-radius: 0 2px 2px 0 !important;
+}
+ytd-thumbnail-overlay-resume-playback-renderer {
+  left: 12px !important; right: 12px !important; bottom: 10px !important; width: auto !important;
+  height: 3px !important; border-radius: 2px !important; background: rgb(255 255 255 / 0.18) !important;
+}
+ytd-thumbnail-overlay-resume-playback-renderer #progress {
+  background: var(--ocw-yt-accent) !important; border-radius: 2px !important;
+  box-shadow: 0 0 6px rgb(169 184 255 / 0.6) !important;
+}
+
+/* 1A: collapsed playlist as a glass "Up next" card with the next thumbnail. */
+ytd-playlist-panel-renderer[collapsed] #container {
+  background: rgb(22 23 31 / 0.82) !important;
+  border: 1px solid rgb(255 255 255 / 0.1) !important;
+  border-radius: 14px !important;
+  box-shadow: 0 10px 30px rgb(0 0 0 / 0.4) !important;
+  backdrop-filter: blur(24px) saturate(1.3);
+}
+ytd-playlist-panel-renderer[collapsed] .header {
+  background: transparent !important;
+  padding: 12px 12px 12px 14px !important;
+}
+ytd-playlist-panel-renderer[collapsed] #header-contents,
+ytd-playlist-panel-renderer[collapsed] #header-top-row { align-items: center !important; }
+ytd-playlist-panel-renderer[collapsed] #header-top-row { display: flex !important; gap: 12px; }
+.ocw-yt-next-thumb {
+  display: none; flex: none; width: 64px; height: 36px; border-radius: 6px; object-fit: cover;
+  background: rgb(255 255 255 / 0.06);
+}
+ytd-playlist-panel-renderer[collapsed] .ocw-yt-next-thumb { display: block; }
+ytd-playlist-panel-renderer[collapsed] #header-description { min-width: 0; flex: 1; }
+ytd-playlist-panel-renderer[collapsed] #next-video-title {
+  display: flex !important; flex-direction: column; gap: 3px; margin: 0 !important;
+  font: 500 13px/1.3 var(--ocw-yt-font) !important; color: #ecedf1 !important;
+}
+ytd-playlist-panel-renderer[collapsed] #next-label { display: none !important; }
+ytd-playlist-panel-renderer[collapsed] #next-video-title::before {
+  content: "UP NEXT";
+  font: 600 10px/1 var(--ocw-yt-font); letter-spacing: 0.08em; color: var(--ocw-yt-accent);
+}
+ytd-playlist-panel-renderer[collapsed] #next-video-title yt-formatted-string {
+  font: inherit !important; color: inherit !important;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis; display: block;
+}
+ytd-playlist-panel-renderer[collapsed] #publisher-container,
+ytd-playlist-panel-renderer[collapsed] #publisher-container * {
+  font: 400 11.5px/1.3 var(--ocw-yt-font) !important; color: #8a8f9c !important;
+}
+ytd-playlist-panel-renderer[collapsed] #expand-button button,
+ytd-playlist-panel-renderer[collapsed] .header button[aria-label] {
+  border-radius: 999px !important; background: rgb(255 255 255 / 0.06) !important; color: #b7bbc6 !important;
+}
+ytd-playlist-panel-renderer[collapsed] #next-video-title { align-items: flex-start !important; justify-content: flex-start !important; text-align: left !important; }
+ytd-playlist-panel-renderer[collapsed] #next-video-title yt-formatted-string { max-width: 100%; }
+
+/* 2A on the current watched bar (red-to-pink gradient segment). */
+.ytThumbnailOverlayProgressBarHostWatchedProgressBar {
+  height: 3px !important;
+  margin: 0 12px 10px !important;
+  border-radius: 2px !important;
+  background: rgb(255 255 255 / 0.18) !important;
+  overflow: visible !important;
+}
+.ytThumbnailOverlayProgressBarHostWatchedProgressBarSegment {
+  height: 100% !important;
+  background: var(--ocw-yt-accent) !important;
+  border-radius: 2px !important;
+  box-shadow: 0 0 6px rgb(169 184 255 / 0.6) !important;
+}
+.ytThumbnailOverlayProgressBarHostUseLegacyBar {
+  left: 12px !important; right: 12px !important; bottom: 10px !important;
+  width: auto !important; margin: 0 !important; border-radius: 2px !important;
+}
+
+/* 2D (final pick): the floating watched line is red, and the duration badge
+   sits above it so they never overlap. Overrides the lavender 2A colors. */
+:root { --ocw-yt-watched: linear-gradient(90deg, #ff0033 80%, #ff2791); --ocw-yt-watched-glow: 0 0 6px rgb(255 0 51 / 0.55); }
+.ytThumbnailOverlayProgressBarHostWatchedProgressBarSegment,
+.ytThumbnailOverlayProgressBarHostProgressBarLeftSegment,
+ytd-thumbnail-overlay-resume-playback-renderer #progress {
+  background: var(--ocw-yt-watched) !important;
+  box-shadow: var(--ocw-yt-watched-glow) !important;
+}
+.ytThumbnailBottomOverlayViewModelHost:has(.ytThumbnailOverlayProgressBarHost) .ytThumbnailBottomOverlayViewModelBadgeContainer,
+yt-thumbnail-view-model:has(.ytThumbnailOverlayProgressBarHost) .ytThumbnailBottomOverlayViewModelBadgeContainer {
+  padding-bottom: 18px !important;
+}
+ytd-thumbnail:has(ytd-thumbnail-overlay-resume-playback-renderer) ytd-thumbnail-overlay-time-status-renderer,
+ytd-thumbnail:has(.ytThumbnailOverlayProgressBarHost) ytd-thumbnail-overlay-time-status-renderer {
+  bottom: 14px !important;
+}
+
+/* ==== 4A+ : expanded playlist panel in YouTube style (Figma 94:351) ======= */
+ytd-playlist-panel-renderer:not([collapsed]) #container.ytd-playlist-panel-renderer {
+  background: #0f0f0f !important;
+  border: 1px solid rgb(255 255 255 / 0.1) !important;
+  border-radius: 12px !important;
+  overflow: hidden !important;
+}
+ytd-playlist-panel-renderer:not([collapsed]) > #container > .header,
+ytd-playlist-panel-renderer:not([collapsed]) .header.ytd-playlist-panel-renderer {
+  background: linear-gradient(180deg, rgb(82 20 26) 0%, #0f0f0f 100%) !important;
+  border-bottom: 0 !important;
+  padding: 14px 16px 12px !important;
+}
+ytd-playlist-panel-renderer:not([collapsed]) #publisher-container,
+ytd-playlist-panel-renderer:not([collapsed]) #publisher-container * { color: #aaaaaa !important; }
+/* Header buttons (close, loop, shuffle, menu) as soft round pills. */
+ytd-playlist-panel-renderer:not([collapsed]) .header button {
+  border-radius: 999px !important;
+  background: rgb(255 255 255 / 0.1) !important;
+}
+ytd-playlist-panel-renderer:not([collapsed]) .header button:hover { background: rgb(255 255 255 / 0.2) !important; }
+/* Rows: rounded, inset, gentle hover. */
+ytd-playlist-panel-renderer:not([collapsed]) #items { padding: 6px !important; }
+ytd-playlist-panel-renderer:not([collapsed]) ytd-playlist-panel-video-renderer {
+  border-radius: 10px !important;
+  background: transparent !important;
+  margin-bottom: 2px;
+  transition: background-color 0.15s ease;
+}
+ytd-playlist-panel-renderer:not([collapsed]) ytd-playlist-panel-video-renderer:hover { background: rgb(255 255 255 / 0.05) !important; }
+ytd-playlist-panel-renderer:not([collapsed]) ytd-playlist-panel-video-renderer[selected] { background: rgb(255 255 255 / 0.1) !important; }
+ytd-playlist-panel-renderer:not([collapsed]) ytd-playlist-panel-video-renderer #index { color: #717171 !important; font-size: 12px !important; }
+/* The playing row loses the ▶ glyph: the bars on the thumbnail say it instead. */
+ytd-playlist-panel-renderer:not([collapsed]) ytd-playlist-panel-video-renderer[selected] #index,
+ytd-playlist-panel-renderer:not([collapsed]) ytd-playlist-panel-video-renderer[selected] #play-icon { visibility: hidden !important; }
+ytd-playlist-panel-renderer:not([collapsed]) ytd-playlist-panel-video-renderer #thumbnail-container ytd-thumbnail,
+ytd-playlist-panel-renderer:not([collapsed]) ytd-playlist-panel-video-renderer #thumbnail { border-radius: 8px !important; overflow: hidden !important; }
+ytd-playlist-panel-renderer:not([collapsed]) ytd-playlist-panel-video-renderer #video-title { color: #f1f1f1 !important; }
+ytd-playlist-panel-renderer:not([collapsed]) ytd-playlist-panel-video-renderer #byline { color: #aaaaaa !important; }
+/* Now playing: dimmed thumbnail with animated white bars. */
+ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #thumbnail-container { position: relative; }
+ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #thumbnail-container::before {
+  content: ""; position: absolute; inset: 0; z-index: 2; border-radius: 8px;
+  background: rgb(0 0 0 / 0.45); pointer-events: none;
+}
+ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #thumbnail-container::after {
+  content: ""; position: absolute; z-index: 3; left: 50%; top: 50%; width: 21px; height: 16px;
+  transform: translate(-50%, -50%); pointer-events: none;
+  background:
+    linear-gradient(#fff, #fff) 0 100% / 3px 60% no-repeat,
+    linear-gradient(#fff, #fff) 6px 100% / 3px 100% no-repeat,
+    linear-gradient(#fff, #fff) 12px 100% / 3px 50% no-repeat,
+    linear-gradient(#fff, #fff) 18px 100% / 3px 80% no-repeat;
+  animation: ocw-yt-eq 0.9s ease-in-out infinite alternate;
+}
+@keyframes ocw-yt-eq {
+  0%   { background-size: 3px 60%, 3px 100%, 3px 50%, 3px 80%; }
+  33%  { background-size: 3px 100%, 3px 45%, 3px 90%, 3px 40%; }
+  66%  { background-size: 3px 35%, 3px 80%, 3px 60%, 3px 100%; }
+  100% { background-size: 3px 85%, 3px 55%, 3px 100%, 3px 55%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #thumbnail-container::after { animation: none; }
+}
+/* YouTube's own equalizer would double the bars. */
+ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] ytd-thumbnail-overlay-now-playing-renderer { display: none !important; }
+
+/* Shuffle pill for Mixes (added by yt-polish.js). */
+.ocw-yt-shuffle {
+  display: inline-flex; align-items: center; gap: 6px; height: 32px; padding: 0 14px 0 12px;
+  border: 0; border-radius: 999px; cursor: pointer;
+  background: rgb(255 255 255 / 0.1); color: #f1f1f1;
+  font: 500 13px/1 Roboto, Arial, sans-serif;
+  transition: background-color 0.15s ease, color 0.15s ease;
+}
+.ocw-yt-shuffle:hover { background: rgb(255 255 255 / 0.2); }
+.ocw-yt-shuffle svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.ocw-yt-shuffle[aria-pressed="true"] { background: #f1f1f1; color: #0f0f0f; }
+ytd-playlist-panel-renderer[collapsed] .ocw-yt-shuffle { display: none; }
+
+/* ==== 6 + 8C: one playlist family (Figma 96:351, 98:351) ================= */
+/* 8C: flat header with a hairline divider (replaces the red wash). */
+ytd-playlist-panel-renderer:not([collapsed]) .header.ytd-playlist-panel-renderer {
+  background: #0f0f0f !important;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08) !important;
+}
+/* Overflow menu: three horizontal dots. */
+ytd-playlist-panel-renderer .header ytd-menu-renderer yt-icon { transform: rotate(90deg); }
+/* Close becomes a collapse chevron, mirroring the collapsed card. */
+ytd-playlist-panel-renderer:not([collapsed]) #trailing-button button yt-icon { visibility: hidden; }
+ytd-playlist-panel-renderer:not([collapsed]) #trailing-button button {
+  position: relative;
+}
+ytd-playlist-panel-renderer:not([collapsed]) #trailing-button button::after {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 16px; height: 16px; background: #f1f1f1;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16' fill='none' stroke='black' stroke-width='1.8' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M3.5 10 8 5.5l4.5 4.5'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* Panel height follows the video (yt-polish.js sets --ocw-player-h). */
+ytd-playlist-panel-renderer#playlist:not([collapsed]) {
+  max-height: var(--ocw-player-h, none) !important;
+  height: var(--ocw-player-h, auto) !important;
+}
+ytd-playlist-panel-renderer#playlist:not([collapsed]) > #container {
+  max-height: 100% !important; height: 100% !important; box-sizing: border-box;
+}
+
+/* 6: collapsed card in the same language as the expanded panel. */
+ytd-playlist-panel-renderer[collapsed] #container {
+  background: #0f0f0f !important;
+  border: 1px solid rgb(255 255 255 / 0.1) !important;
+  border-radius: 12px !important;
+  box-shadow: none !important;
+  backdrop-filter: none;
+}
+ytd-playlist-panel-renderer[collapsed] #next-video-title {
+  font: 500 14px/1.3 Roboto, Arial, sans-serif !important; color: #f1f1f1 !important;
+}
+ytd-playlist-panel-renderer[collapsed] #next-video-title::before {
+  content: "Up next"; font: 500 12px/1.2 Roboto, Arial, sans-serif; letter-spacing: 0; color: #aaaaaa;
+}
+ytd-playlist-panel-renderer[collapsed] #publisher-container,
+ytd-playlist-panel-renderer[collapsed] #publisher-container * {
+  font: 400 12px/1.3 Roboto, Arial, sans-serif !important; color: #aaaaaa !important;
+}
+ytd-playlist-panel-renderer[collapsed] .header button[aria-label] {
+  width: 36px !important; height: 36px !important;
+  background: rgb(255 255 255 / 0.1) !important; color: #f1f1f1 !important;
+}
+
+/* 8C must beat the 4A+ header rule, which targets through #container. */
+ytd-playlist-panel-renderer:not([collapsed]) > #container > .header,
+ytd-playlist-panel-renderer:not([collapsed]) > #container > .header.ytd-playlist-panel-renderer {
+  background: #0f0f0f !important;
+  border-bottom: 1px solid rgb(255 255 255 / 0.08) !important;
+}
+
+/* 2D for the ytw- watched bar (playlist panel thumbnails). */
+ytw-thumbnail-overlay-resume-playback-renderer {
+  height: 3px !important;
+  background: rgb(255 255 255 / 0.18) !important;
+  border-radius: 0 0 8px 8px !important;
+  overflow: hidden !important;
+}
+ytw-thumbnail-overlay-resume-playback-renderer > div {
+  height: 100% !important;
+  background: var(--ocw-yt-watched, linear-gradient(90deg, #ff0033 80%, #ff2791)) !important;
+  box-shadow: 0 0 6px rgb(255 0 51 / 0.5) !important;
+}
+ytd-thumbnail:has(ytw-thumbnail-overlay-resume-playback-renderer) ytd-thumbnail-overlay-time-status-renderer {
+  bottom: 9px !important;
+}
+
+/* Playlist watched line floats like the grid one (smaller insets for 100px thumbs). */
+ytw-thumbnail-overlay-resume-playback-renderer {
+  left: 7px !important; right: 7px !important; bottom: 6px !important;
+  width: auto !important; border-radius: 2px !important; overflow: visible !important;
+}
+ytw-thumbnail-overlay-resume-playback-renderer > div { border-radius: 2px !important; }
+ytd-thumbnail:has(ytw-thumbnail-overlay-resume-playback-renderer) ytd-thumbnail-overlay-time-status-renderer {
+  bottom: 12px !important;
+}
+
+/* Shuffle on: solid white pill with a dark icon (must beat the generic header button rule). */
+ytd-playlist-panel-renderer:not([collapsed]) .header button.ocw-yt-shuffle[aria-pressed="true"],
+ytd-playlist-panel-renderer:not([collapsed]) .header button.ocw-yt-shuffle[aria-pressed="true"]:hover {
+  background: #f1f1f1 !important;
+  color: #0f0f0f !important;
+}
+ytd-playlist-panel-renderer .header button.ocw-yt-shuffle[aria-pressed="true"] svg { stroke: #0f0f0f !important; }

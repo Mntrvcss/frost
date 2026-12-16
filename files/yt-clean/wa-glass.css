@@ -1,0 +1,221 @@
+/* WhatsApp Glass (Figma 102:351, option A: floating cards).
+   Structural selectors only (#app, #side, #main, data-testid, WDS variables):
+   WhatsApp's atomic class names change between releases. */
+
+#app {
+  --WDS-systems-chat-background-wallpaper: transparent !important;
+  --WDS-systems-chat-foreground-wallpaper: transparent !important;
+  --WDS-systems-bubble-surface-incoming: rgb(255 255 255 / 0.1) !important;
+  --WDS-systems-bubble-surface-outgoing: rgb(31 170 96 / 0.72) !important;
+  --wag-glass: rgb(255 255 255 / 0.06);
+  --wag-line: rgb(255 255 255 / 0.1);
+  --wag-gap: 14px;
+}
+
+html, body, #app { background: #15172b !important; }
+
+/* Wallpaper: soft color blobs behind everything. */
+[data-testid="wa-web-main-screen"] {
+  background:
+    radial-gradient(520px 520px at 8% 4%, rgb(111 125 255 / 0.35), transparent 70%),
+    radial-gradient(560px 560px at 94% 96%, rgb(34 201 160 / 0.28), transparent 70%),
+    radial-gradient(420px 420px at 52% 42%, rgb(255 106 168 / 0.14), transparent 70%),
+    linear-gradient(135deg, #1b1f3b 0%, #2a1838 55%, #0f2a2a 100%) !important;
+}
+
+#app .two { background: transparent !important; }
+
+/* The three cards: icon rail, chat list, conversation. */
+#app .two > header,
+#app .two > div:has(#side),
+#app .two > div:has(#main),
+#app .two > div:has([data-testid="intro-panel"]) {
+  background: var(--wag-glass) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid var(--wag-line) !important;
+  border-radius: 20px !important;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25) !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+  height: calc(100% - var(--wag-gap) * 2) !important;
+  margin: var(--wag-gap) 0 var(--wag-gap) var(--wag-gap) !important;
+}
+#app .two > header { background: rgb(255 255 255 / 0.04) !important; }
+#app .two > div:has(#main),
+#app .two > div:has([data-testid="intro-panel"]) {
+  margin-right: var(--wag-gap) !important;
+  background: rgb(255 255 255 / 0.035) !important;
+}
+
+/* Inside the cards everything is see-through. */
+#app .two > header > div,
+[data-testid="navbar-primary-section"], [data-testid="navbar-primary-section"] > div,
+[data-testid="navbar-footer-section"], [data-testid="navbar-footer-section"] > div,
+#app .two > div:has(#side) > header,
+#app .two > div:has(#side) > header > header,
+#side, #side > div, #pane-side,
+[data-testid="chat-list-search-container"],
+[data-testid="chat_list_filters_row"],
+#main, #main > header, #main footer, #main footer > div,
+[data-testid="conversation-panel-wrapper"],
+[data-testid="intro-panel"] {
+  background-color: transparent !important;
+}
+#main > header { border-bottom: 1px solid var(--wag-line) !important; }
+
+/* Search field and composer as soft pills. */
+[data-testid="chat-list-search-container"] [contenteditable],
+[data-testid="chat-list-search-container"] input,
+#main footer [contenteditable="true"] {
+  background-color: transparent !important;
+}
+[data-testid="chat-list-search-container"] > div > div,
+#main footer > div > div {
+  background-color: rgb(255 255 255 / 0.08) !important;
+  border-radius: 999px !important;
+}
+
+/* Chat rows: rounded highlight instead of a flat band. */
+#pane-side [role="listitem"] > div,
+#pane-side [role="row"] { border-radius: 14px !important; }
+
+/* Bubbles: rounder corners. */
+.message-in > div > div, .message-out > div > div { border-radius: 16px !important; }
+
+[data-testid="intro_panel_v2_title_card"] {
+  background: rgb(255 255 255 / 0.06) !important;
+  border: 1px solid var(--wag-line) !important;
+  border-radius: 20px !important;
+}
+
+/* Chat rows: transparent, with soft hover and selected states. */
+#pane-side [role="listitem"] > div { background-color: transparent !important; }
+#pane-side [role="listitem"] > div:hover { background-color: rgb(255 255 255 / 0.06) !important; }
+#pane-side [role="listitem"] [aria-selected="true"],
+#pane-side [role="listitem"] > div[aria-selected="true"] { background-color: rgb(255 255 255 / 0.1) !important; }
+#pane-side [role="listitem"] { padding: 0 8px !important; box-sizing: border-box !important; }
+
+/* Drawers keep their own hairlines; the cards already separate the panes. */
+[data-testid^="drawer-"] { border: 0 !important; }
+
+/* Breathing room at the top of the icon rail. */
+#app .two > header { padding-top: 8px !important; }
+
+/* Current chat list markup: grid > row > gridcell > [aria-selected] > div. */
+#pane-side [role="gridcell"] > div[aria-selected] > div { background-color: transparent !important; border-radius: 14px !important; }
+#pane-side [role="gridcell"] > div[aria-selected]:hover > div { background-color: rgb(255 255 255 / 0.06) !important; }
+#pane-side [role="gridcell"] > div[aria-selected="true"] > div { background-color: rgb(255 255 255 / 0.1) !important; }
+#pane-side [role="row"] { padding: 0 8px !important; box-sizing: border-box !important; }
+
+/* Conversation chrome: header and pinned banner become glass bands. */
+[data-testid="conversation-header"],
+[data-testid="conversation-panel-file-drop-surface"] > span,
+[data-testid="conversation-subheader"] {
+  background-color: rgb(255 255 255 / 0.04) !important;
+}
+[data-testid="conversation-header"] { border-bottom: 1px solid var(--wag-line) !important; }
+[data-testid="conversation-subheader"] { border-bottom: 1px solid var(--wag-line) !important; }
+[data-testid="conversation-panel-messages"] > div > button { background-color: rgb(255 255 255 / 0.1) !important; }
+
+/* Composer: floating glass pill. */
+#main footer span > div > div > div {
+  background-color: rgb(255 255 255 / 0.08) !important;
+  border: 1px solid var(--wag-line) !important;
+  border-radius: 24px !important;
+}
+
+/* "Get WhatsApp for Windows" strip at the bottom of the chat list. */
+.two > div:has(#side) div[role="button"] > div > div > div { background-color: rgb(255 255 255 / 0.04) !important; }
+
+/* Custom wallpaper (set by wa-glass.js); falls back to the aurora gradient above. */
+[data-testid="wa-web-main-screen"][data-testid] {
+  background: var(--wag-wall,
+    radial-gradient(520px 520px at 8% 4%, rgb(111 125 255 / 0.35), transparent 70%),
+    radial-gradient(560px 560px at 94% 96%, rgb(34 201 160 / 0.28), transparent 70%),
+    radial-gradient(420px 420px at 52% 42%, rgb(255 106 168 / 0.14), transparent 70%),
+    linear-gradient(135deg, #1b1f3b 0%, #2a1838 55%, #0f2a2a 100%)) !important;
+}
+
+/* Wallpaper button and picker. */
+.wag-btn {
+  width: 40px; height: 40px; margin: 0 auto 6px; display: grid; place-items: center;
+  border: 0; border-radius: 999px; background: transparent; color: rgb(255 255 255 / 0.7); cursor: pointer;
+}
+.wag-btn:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
+.wag-pop {
+  position: fixed; z-index: 1000; width: 232px; padding: 14px; box-sizing: border-box;
+  background: rgb(30 32 48 / 0.72); -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid rgb(255 255 255 / 0.12); border-radius: 18px; box-shadow: 0 16px 40px rgb(0 0 0 / 0.4);
+  color: #ecedf1; font: 500 13px/1.2 system-ui, sans-serif;
+}
+.wag-pop-title { font-weight: 600; margin-bottom: 12px; }
+.wag-pop-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; }
+.wag-pop-grid button {
+  height: 52px; border-radius: 12px; border: 2px solid transparent; cursor: pointer;
+  box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.12);
+}
+.wag-pop-grid button[aria-pressed="true"], .wag-pop-upload[aria-pressed="true"] { border-color: #fff; }
+.wag-pop-upload {
+  width: 100%; margin-top: 12px; height: 36px; border-radius: 999px; cursor: pointer;
+  border: 2px solid transparent; background: rgb(255 255 255 / 0.1); color: #fff; font: inherit;
+}
+.wag-pop-upload:hover { background: rgb(255 255 255 / 0.16); }
+
+/* Composer: only the inner field is a pill; the compose-box wrapper stays clear. */
+#main footer > div > div:has([data-testid="compose-box"]),
+#main footer div[data-testid="compose-box"],
+#main footer [data-testid="compose-box"] > span > div > div > div > div {
+  background-color: transparent !important;
+  border: 0 !important;
+}
+
+/* Rail badges: their cut-out ring used WhatsApp's own panel color. */
+#app .two > header span { border-color: transparent !important; }
+
+/* Performance: no live blur on the big panes (the wallpaper behind them is
+   already smooth, so the blur was invisible but re-rendered on every scroll).
+   Custom photos get a slightly stronger tint instead. */
+#app .two > header,
+#app .two > div:has(#side),
+#app .two > div:has(#main),
+#app .two > div:has([data-testid="intro-panel"]) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+:root[style*="--wag-wall: linear-gradient(rgb(0 0 0"] #app .two > div:has(#side),
+:root[style*="--wag-wall: linear-gradient(rgb(0 0 0"] #app .two > div:has(#main) {
+  background: rgb(10 10 10 / 0.55) !important;
+}
+
+/* Blur kept on the main pane only (where the wallpaper is most visible). */
+#app .two > div:has(#main),
+#app .two > div:has([data-testid="intro-panel"]) {
+  -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
+  backdrop-filter: blur(24px) saturate(140%) !important;
+}
+
+/* Message bubbles toggle in the wallpaper popover. */
+.wag-pop-toggle {
+  display: flex; align-items: center; justify-content: space-between; gap: 10px;
+  margin-top: 14px; padding-top: 12px; border-top: 1px solid rgb(255 255 255 / 0.1); cursor: pointer;
+}
+.wag-pop-toggle span { display: grid; gap: 3px; }
+.wag-pop-toggle b { font-weight: 500; }
+.wag-pop-toggle small { font-size: 11px; color: rgb(255 255 255 / 0.5); }
+.wag-pop-toggle input {
+  appearance: none; flex: none; width: 40px; height: 22px; margin: 0; border-radius: 11px; cursor: pointer;
+  background: rgb(255 255 255 / 0.18); position: relative; transition: background-color 0.15s ease;
+}
+.wag-pop-toggle input::after {
+  content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
+  background: #fff; transition: transform 0.15s ease;
+}
+.wag-pop-toggle input:checked { background: #25d366; }
+.wag-pop-toggle input:checked::after { transform: translateX(18px); }
+
+/* Blur on the chat list too (the rail stays flat). */
+#app .two > div:has(#side) {
+  -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
+  backdrop-filter: blur(24px) saturate(140%) !important;
+}
