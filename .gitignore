@@ -1,0 +1,8 @@
+*.bak*
+*.ocw-backup-*
+*.zip
+*.sha256
+*.log
+tmp-*/
+node_modules/
+Thumbs.db
