@@ -1,6 +1,10 @@
 // Relays WhatsApp message bubbles between the WhatsApp tab (content script)
 // and Vivaldi's UI (custom.js), which draws the floating chat head.
 const VIVALDI_UI = 'mpognobbkildjkofajifpdfhcoklimli';
+importScripts('frost-config.js');
+const frostGet = () => chrome.storage.local.get(FrostCfg.KEY).then(r => r[FrostCfg.KEY] || {}, () => ({}));
+// Volume as the tabs should apply it: no sound feature -> 100%, no boost -> capped at 100%.
+const sndEff = (level, f) => (!FrostCfg.isOn(f, 'soundEnabled') ? 1 : FrostCfg.isOn(f, 'soundBoost') ? level : Math.min(1, level));
 
 chrome.runtime.onMessage.addListener((msg, sender) => {
   if (msg && msg.type === 'wa-bubble' && sender.tab) {
@@ -22,7 +26,10 @@ const sndHeld = new Map(); // tabId -> 'paused' | 'muted' (held by auto-mute, fo
 
 // sound.js is not a static content script: it is injected on demand, when a tab becomes audible
 // and whenever the mixer touches a tab. It guards against double injection (window.__ocwSound).
-const sndInject = tabId => chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['sound.js'] }).then(() => true).catch(() => false);
+const sndInject = async tabId => {
+  if (!FrostCfg.isOn(await frostGet(), 'soundEnabled')) return false; // Frost Helper: per-tab volume is off
+  return chrome.scripting.executeScript({ target: { tabId, allFrames: true }, files: ['sound.js'] }).then(() => true).catch(() => false);
+};
 // Send to a tab; if nothing is listening yet, inject sound.js and retry once.
 async function sndTell(tabId, msg) {
   try { return await chrome.tabs.sendMessage(tabId, msg); } catch { /* not injected yet */ }
@@ -30,6 +37,7 @@ async function sndTell(tabId, msg) {
   return chrome.tabs.sendMessage(tabId, msg).catch(() => null);
 }
 async function sndBroadcast(host, level) {
+  level = sndEff(level, await frostGet());
   const tabs = await chrome.tabs.query({});
   for (const t of tabs) if (hostOf(t.url) === host) { await sndInject(t.id); chrome.tabs.sendMessage(t.id, { type: 'snd-level', level }).catch(() => {}); }
 }
@@ -38,19 +46,24 @@ chrome.tabs.query({ audible: true }).then(ts => ts.forEach(t => sndInject(t.id))
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg || msg.type !== 'snd-hello' || !sender.tab) return;
-  sndStore().then(s => reply({ level: s.sndLevels[hostOf(sender.tab.url)] ?? 1 }));
+  Promise.all([sndStore(), frostGet()]).then(([s, f]) => reply({ level: sndEff(s.sndLevels[hostOf(sender.tab.url)] ?? 1, f) }));
   return true;
 });
 
 chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
   if (sender.id !== VIVALDI_UI || !msg || typeof msg.type !== 'string' || !msg.type.startsWith('snd-')) return;
-  if (msg.type === 'snd-get') { sndStore().then(reply); return true; }
+  if (msg.type === 'snd-get') {
+    Promise.all([sndStore(), frostGet()]).then(([s, f]) => reply({ ...s, soundEnabled: FrostCfg.isOn(f, 'soundEnabled'), soundBoost: FrostCfg.isOn(f, 'soundBoost') }));
+    return true;
+  }
   if (msg.type === 'snd-set' && typeof msg.host === 'string') {
-    const level = Math.max(0, Math.min(3, Number(msg.level) || 0));
-    sndStore().then(s => {
+    frostGet().then(f => {
+    const level = Math.max(0, Math.min(FrostCfg.isOn(f, 'soundBoost') ? 3 : 1, Number(msg.level) || 0));
+    return sndStore().then(s => {
       if (level === 1) delete s.sndLevels[msg.host]; else s.sndLevels[msg.host] = level;
       chrome.storage.local.set({ sndLevels: s.sndLevels });
       sndBroadcast(msg.host, level);
+    });
     });
   }
   if (msg.type === 'snd-auto') chrome.storage.local.set({ sndAuto: !!msg.on });
@@ -116,4 +129,10 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
 });
 chrome.tabs.onRemoved.addListener((tabId, info) => {
   if (wfsFrames.delete(tabId)) wfsTell(tabId, info.windowId, false);
+});
+
+// Frost Helper options changed: re-apply the remembered volumes (boost cap, sound feature on/off).
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area !== 'local' || !ch[FrostCfg.KEY]) return;
+  sndStore().then(s => { for (const [host, level] of Object.entries(s.sndLevels)) sndBroadcast(host, level); });
 });

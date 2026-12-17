@@ -1,9 +1,21 @@
 {
   "manifest_version": 3,
   "name": "Frost Helper",
-  "version": "1.9.0",
+  "version": "1.10.0",
   "description": "Frost: page polish, sound mixer and windowed fullscreen",
   "content_scripts": [
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "frost-config.js",
+        "frost-flags.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": true,
+      "match_about_blank": true
+    },
     {
       "matches": [
         "https://www.youtube.com/*"
@@ -90,5 +102,9 @@
     "32": "frost-ext-32.png",
     "48": "frost-ext-48.png",
     "128": "frost-ext-128.png"
+  },
+  "options_ui": {
+    "page": "options.html",
+    "open_in_tab": true
   }
 }

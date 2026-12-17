@@ -4,7 +4,22 @@ A calm, keyboard-first Vivaldi: floating bar with site icons, Ctrl+K command pal
 
 Windows only, Vivaldi 8.x. Nothing personal is included: no accounts, passwords, history, sessions or bookmarks.
 
-## Install (one step)
+## Install (easiest): FrostSetup.exe
+
+1. Download **FrostSetup.exe** from the [latest release](https://github.com/Mntrvcss/frost/releases/latest) and run it.
+2. Windows may show a blue "Windows protected your PC" (SmartScreen) page because the file is not code-signed. Click **More info**, then **Run anyway**. Some browsers also warn about downloads that are rare and unsigned; the file is small and does the following, nothing else.
+3. Press **Install**. If Vivaldi is not installed yet, Frost Setup downloads the official installer from vivaldi.com, checks that it is signed by Vivaldi Technologies, and installs it for your user first.
+4. Press **Done**.
+
+Frost Setup is one self-contained program. It never starts PowerShell, a command prompt or any script: it copies the files, edits Vivaldi's window.html (with a one-time backup next to it), updates your shortcuts through the Windows shell API and creates its two scheduled tasks through the Task Scheduler API. The only other program it can ever start is the official Vivaldi installer (when Vivaldi is missing) and itself, to ask Windows for administrator permission for the optional ad blocker.
+
+It installs for your user only. The optional ad blocker (uBlock Origin Lite) is added through a Vivaldi policy, so Windows asks for administrator permission once for that step. If Vivaldi lives in Program Files, right-click FrostSetup.exe and choose Run as administrator, or use the zip below.
+
+Frost appears in Windows **Settings > Apps > Installed apps**. Remove it there (or run `%LOCALAPPDATA%\Frost\Frost.exe --uninstall`): that undoes the window.html change, the shortcut and link-handler changes, both scheduled tasks and the Apps entry. Your Vivaldi settings stay as they are (backups are kept as `*.ocw-backup-*`).
+
+Updates: FrostSetup.exe copies itself to `%LOCALAPPDATA%\Frost\Frost.exe`. A hidden task (**Frost Updater**) runs `Frost.exe --update` at sign-in and once a day. It reads the latest GitHub release, checks the SHA-256 of what it downloads, never closes Vivaldi, and re-applies the look after Vivaldi updates. Anything that fails leaves everything as it was; the log is `%LOCALAPPDATA%\Frost\update.log`. Leftover: after a removal `Frost.exe` itself can remain in `%LOCALAPPDATA%\Frost` (about 0.7 MB) because Windows cannot delete a running program; delete the folder by hand if you like.
+
+## Install from the zip (manual)
 
 1. Download **frost-kit.zip** from the [latest release](https://github.com/Mntrvcss/frost/releases/latest) and extract the whole zip anywhere.
 2. Double-click **Install.cmd** and accept the administrator prompt. Close Vivaldi when it asks.

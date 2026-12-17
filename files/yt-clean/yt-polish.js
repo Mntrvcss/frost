@@ -1,6 +1,11 @@
+// Frost Helper switches arrive as html[data-frost-off="..."] (see frost-flags.js); absent = on.
+const frostIsOff = k => (document.documentElement.getAttribute('data-frost-off') || '').split(' ').includes(k);
+const frostAttr = { attributes: true, attributeFilter: ['data-frost-off'] };
+
 // Adds the next video's thumbnail to the collapsed playlist card.
 (() => {
   const sync = () => {
+    if (frostIsOff('nextPreviewShuffle')) { document.querySelector('.ocw-yt-next-thumb')?.remove(); return; }
     const panel = document.querySelector('ytd-playlist-panel-renderer#playlist');
     if (!panel) return;
     const row = panel.querySelector('#header-top-row');
@@ -23,7 +28,7 @@
   };
   let timer = 0;
   new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(sync, 300); })
-    .observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['selected', 'collapsed'] });
+    .observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['selected', 'collapsed', 'data-frost-off'] });
 })();
 
 // Shuffle for playlists that lack YouTube's own (Mixes): when the current
@@ -56,6 +61,7 @@
   const sync = () => {
     const panel = document.querySelector('ytd-playlist-panel-renderer#playlist');
     const actions = panel?.querySelector('#playlist-actions');
+    if (frostIsOff('nextPreviewShuffle')) { actions?.querySelector('.ocw-yt-shuffle')?.remove(); return; }
     if (!actions) return;
     // Real playlists already show YouTube's loop/shuffle buttons.
     const native = panel.querySelector('#start-actions button');
@@ -69,7 +75,7 @@
   const onTime = e => {
     const v = e.target;
     if (!(v instanceof HTMLVideoElement) || !v.classList.contains('html5-main-video')) return;
-    if (!isOn() || jumped || !v.duration || v.duration - v.currentTime > 0.8) return;
+    if (frostIsOff('nextPreviewShuffle') || !isOn() || jumped || !v.duration || v.duration - v.currentTime > 0.8) return;
     const panel = document.querySelector('ytd-playlist-panel-renderer#playlist');
     if (!panel || panel.querySelector('#start-actions button')) return;
     const items = [...panel.querySelectorAll('ytd-playlist-panel-video-renderer:not([selected]) a#wc-endpoint')];
@@ -83,7 +89,7 @@
 
   let timer = 0;
   new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(sync, 300); })
-    .observe(document.documentElement, { subtree: true, childList: true });
+    .observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-frost-off'] });
 })();
 
 // Keeps the expanded playlist panel exactly as tall as the video player.

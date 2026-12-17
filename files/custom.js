@@ -2822,7 +2822,7 @@
       root.dataset.ocwSet = '1';
       const brand = h('div', 'ocw-set-brand', '<span class="ocw-set-logo">' + LOGO + '</span><b>Frost</b>');
       sb.prepend(brand);
-      const grp = h('div', 'ocw-set-frost', '<div class="ocw-set-cap">FROST</div><button type="button" class="ocw-set-item"><span class="ocw-set-ic">' + SNOW + '</span><span>About Frost</span></button>');
+      const grp = h('div', 'ocw-set-frost', '<div class="ocw-set-cap">FROST</div><button type="button" class="ocw-set-item"><span class="ocw-set-ic">' + SNOW + '</span><span>About Frost</span></button><button type="button" class="ocw-set-item ocw-set-helper"><span class="ocw-set-ic"><svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round"><path d="M6.5 2.5h3v1.6a1.2 1.2 0 1 0 2.4 0V2.5H13.5v3h-1.6a1.2 1.2 0 1 0 0 2.4h1.6v5.6h-11V8.9h1.6a1.2 1.2 0 1 0 0-2.4H2.5v-4h4z"/></svg></span><span>Frost Helper</span></button>');
       sb.append(grp);
       const title = h('h1', 'ocw-set-title', '');
       ct.prepend(title);
@@ -2845,6 +2845,9 @@
         });
       } catch { about.querySelector('.ocw-about-helper').textContent = 'unknown'; }
       about.querySelector('.ocw-about-check').addEventListener('click', () => { try { chrome.tabs.create({ url: RELEASES }); } catch { /* ignore */ } });
+      grp.querySelector('.ocw-set-helper').addEventListener('click', () => {
+        try { chrome.management.getAll(l => { const e = (l || []).find(x => x.name === 'Frost Helper'); if (e && e.optionsUrl) chrome.tabs.create({ url: e.optionsUrl }); }); } catch { /* ignore */ }
+      });
       const item = grp.querySelector('.ocw-set-item');
       const setAbout = on => { root.classList.toggle('ocw-about-on', on); item.classList.toggle('ocw-set-active', on); };
       item.addEventListener('click', () => setAbout(true));
@@ -2859,13 +2862,53 @@
       const si = root.querySelector('.settings-search');
       if (si && si.placeholder === 'Search') si.placeholder = 'Search settings';
     };
+    // Browser-name text: only these exact phrases, only in text nodes of labels and descriptions
+    // (never inputs, options, links, account/legal text or the About page).
+    const BRAND = [
+      [/\bVivaldi (isn\u2019t|isn't|is) your default browser/g, 'Frost $1 your default browser'],
+      [/\bupdates of Vivaldi\b/g, 'updates of Frost'],
+      [/\bentire Vivaldi user interface\b/g, 'entire Frost user interface'],
+      [/\bdefault Vivaldi icon set\b/g, 'default Frost icon set'],
+      [/^(\s*)Vivaldi (Button Menu|Button|Icon|Welcome Tour|Help)(\s*)$/g, '$1Frost $2$3'],
+      [/^(\s*)Share Vivaldi(\s*)$/g, '$1Share Frost$2'],
+      [/^(\s*)Vivaldi currently stores/g, '$1Frost currently stores'],
+      [/\bPrivacy in Vivaldi\b/g, 'Privacy in Frost'],
+    ];
+    const SKIP = /^(OPTION|SELECT|INPUT|TEXTAREA|A|SCRIPT|STYLE|SVG|CODE)$/;
+    const brandText = el => {
+      const tw = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, { acceptNode: n => (n.nodeValue.includes('Vivaldi') && n.parentElement && !SKIP.test(n.parentElement.tagName) && !n.parentElement.closest('a, .ocw-set-about, select') ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT) });
+      const hit = [];
+      for (let n = tw.nextNode(); n; n = tw.nextNode()) hit.push(n);
+      for (const n of hit) {
+        let t = n.nodeValue;
+        for (const [re, to] of BRAND) t = t.replace(re, to);
+        if (t !== n.nodeValue) n.nodeValue = t;
+      }
+    };
     let raf = 0;
+    const dirty = new Set();
     const scan = () => {
       raf = 0;
-      for (const r of document.querySelectorAll('.vivaldi-settings')) { decorate(r); if (r.dataset.ocwSet) syncTitle(r); }
+      for (const r of document.querySelectorAll('.vivaldi-settings')) {
+        const fresh = !r.dataset.ocwSet;
+        decorate(r);
+        if (!r.dataset.ocwSet) continue;
+        syncTitle(r);
+        const ct = r.querySelector(':scope > .settings-content');
+        if (ct && fresh) brandText(ct);
+      }
+      for (const el of dirty) { if (el.isConnected) brandText(el); }
+      dirty.clear();
     };
-    const mo = new MutationObserver(() => { if (!raf) raf = requestAnimationFrame(scan); });
-    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+    const mo = new MutationObserver(recs => {
+      for (const r of recs) {
+        if (r.type === 'attributes') continue;
+        const t = r.type === 'characterData' ? r.target.parentElement : r.target;
+        if (t && t.closest && t.closest('.settings-content')) dirty.add(t);
+      }
+      if (!raf) raf = requestAnimationFrame(scan);
+    });
+    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'], characterData: true });
     scan();
     disposers.push(() => {
       mo.disconnect(); cancelAnimationFrame(raf);
@@ -3574,14 +3617,17 @@
     };
 
     const pct = v => Math.round(v * 100) + '%';
+    let sndOn = true, sndBoost = true; // from the Frost Helper options (snd-get reply)
+    const sndCfg = s => { if (s) { sndOn = s.soundEnabled !== false; sndBoost = s.soundBoost !== false; } };
     let sndHeld = []; // tab ids that "Mute all" muted, so "Unmute all" restores only those
     function row(t) {
       const host = hostOf(t.url);
       const muted = !!t.mutedInfo?.muted;
       const el = h('div', 'ocw-snd-row' + (muted ? ' ocw-snd-off' : ''));
-      const v = levels[host] ?? 1;
+      const maxv = sndBoost ? 3 : 1;
+      const v = Math.min(maxv, levels[host] ?? 1);
       el.innerHTML = `<div class="ocw-snd-head"><img alt=""><div class="ocw-snd-names"><b></b><span></span></div>${t.audible && !muted ? '<span class="ocw-snd-eq" aria-hidden="true"><i></i><i></i><i></i></span>' : ''}<em class="ocw-snd-pct"></em></div>
-        <div class="ocw-snd-line"><button type="button" class="ocw-snd-mute"></button><div class="ocw-snd-track"><input type="range" min="0" max="300" step="5"><i class="ocw-snd-tick"></i></div></div>`;
+        <div class="ocw-snd-line"><button type="button" class="ocw-snd-mute"></button><div class="ocw-snd-track"><input type="range" min="0" max="${maxv * 100}" step="5"><i class="ocw-snd-tick"></i></div></div>`;
       const img = el.querySelector('img');
       if (favOf(t)) img.src = favOf(t); else img.hidden = true;
       el.querySelector('b').textContent = siteName(t.url) || qspClean(label(t));
@@ -3592,11 +3638,12 @@
       input.setAttribute('aria-label', 'Volume for ' + (siteName(t.url) || label(t)));
       const paint = val => {
         input.value = String(Math.round(val * 100));
-        el.style.setProperty('--ocw-snd-fill', `calc(6px + (100% - 12px) * ${val / 3})`);
+        el.style.setProperty('--ocw-snd-fill', `calc(6px + (100% - 12px) * ${val / maxv})`);
         el.classList.toggle('ocw-snd-boost', val > 1 && !muted);
         pctEl.textContent = muted ? 'Muted' : pct(val);
       };
       paint(v);
+      if (!sndOn) el.querySelector('.ocw-snd-track').hidden = true; // volume is off in Frost Helper: mute only
       mute.innerHTML = muted ? SPK_MUTE : SPK;
       mute.title = muted ? 'Unmute tab' : 'Mute tab';
       mute.setAttribute('aria-label', mute.title);
@@ -3622,7 +3669,7 @@
 
     async function drawPanel() {
       const s = await ask({ type: 'snd-get' });
-      if (s) { levels = s.sndLevels || {}; auto = !!s.sndAuto; }
+      if (s) { levels = s.sndLevels || {}; auto = !!s.sndAuto; sndCfg(s); }
       const tabs = await new Promise(r => chrome.tabs.query({}, r));
       const live = tabs.filter(t => t.audible || t.mutedInfo?.muted);
       const playing = live.filter(t => t.audible && !t.mutedInfo?.muted);
@@ -3658,7 +3705,7 @@
       sw.setAttribute('aria-label', 'Auto-mute background tabs');
       sw.addEventListener('click', () => { auto = !auto; sw.setAttribute('aria-checked', String(auto)); ask({ type: 'snd-auto', on: auto }); });
       panel.appendChild(foot);
-      panel.appendChild(h('p', 'ocw-snd-note ocw-snd-boostnote', '<i class="ocw-snd-swatch"></i>Boost zone 100\u2013300% \u00b7 remembered per site'));
+      if (sndOn && sndBoost) panel.appendChild(h('p', 'ocw-snd-note ocw-snd-boostnote', '<i class="ocw-snd-swatch"></i>Boost zone 100\u2013300% \u00b7 remembered per site'));
     }
     function place() {
       const r = btn.getBoundingClientRect();
@@ -3701,7 +3748,7 @@
       toastTimer = setTimeout(() => toast?.remove(), 6000);
     };
     chrome.runtime.onMessageExternal.addListener(onSndExternal);
-    ask({ type: 'snd-get' }).then(s => { if (s) { levels = s.sndLevels || {}; auto = !!s.sndAuto; render(); } });
+    ask({ type: 'snd-get' }).then(s => { if (s) { levels = s.sndLevels || {}; auto = !!s.sndAuto; sndCfg(s); render(); } });
 
     disposers.push(() => {
       chrome.runtime.onMessageExternal.removeListener(onSndExternal);

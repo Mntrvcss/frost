@@ -109,6 +109,7 @@ if ($Update) {
     }
     foreach ($t in $targets) { if (Install-Injection $t) { Write-Ok ($t.Version + ': injected') } }
     Copy-Kit
+    if (-not $DryRunPatch) { try { Register-FrostUninstall $KitHome ([string](Get-Content -LiteralPath (Join-Path $PSScriptRoot 'VERSION') -ErrorAction SilentlyContinue | Select-Object -First 1)) } catch { } }
     Write-Ok 'Updated'
     exit 0
 }
@@ -149,6 +150,8 @@ foreach ($t in $targets) { if (Install-Injection $t) { Write-Ok ($t.Version + ':
 
 Write-Step ('Copying the kit to ' + $KitHome)
 Copy-Kit
+$frostVer = (Get-Content -LiteralPath (Join-Path $PSScriptRoot 'VERSION') -ErrorAction SilentlyContinue | Select-Object -First 1)
+if ($DryRunPatch) { Write-Ok '[dry-run] would add Frost to Apps & features' } else { try { Register-FrostUninstall $KitHome ([string]$frostVer) ; Write-Ok 'Listed in Apps & features' } catch { Write-Warn2 ('Could not add the Apps & features entry: ' + $_.Exception.Message) } }
 $icon = Join-Path $KitHome 'files\frost.ico'
 $ext  = Join-Path $KitHome 'files\yt-clean'
 $extArg = '--load-extension="' + $ext + '"'

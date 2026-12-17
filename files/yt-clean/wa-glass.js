@@ -109,7 +109,7 @@
     txt.append(t1, t2);
     const sw = document.createElement('input');
     sw.type = 'checkbox'; sw.role = 'switch'; sw.checked = bubblesOn();
-    sw.addEventListener('change', () => { try { localStorage.setItem(BUBBLE_KEY, sw.checked ? 'on' : 'off'); } catch { /* storage blocked */ } });
+    sw.addEventListener('change', () => { try { localStorage.setItem(BUBBLE_KEY, sw.checked ? 'on' : 'off'); } catch { /* storage blocked */ } try { self.__frostSet && self.__frostSet({ waBubbles: sw.checked }); } catch { /* ignore */ } });
     row.append(txt, sw);
     pop.append(title, grid, up, file, row);
     document.body.append(pop);

@@ -1,3 +1,4 @@
+html:not([data-frost-off~="xDock"]) {
 /* X "Quiet dock" (Figma 111:351 D). */
 
 /* Left column: X's own collapsed (icon-only) sidebar mode. */
@@ -37,6 +38,8 @@
 .ocw-x-dock button[aria-label="Account menu"] { width: 44px !important; height: 44px !important; padding: 2px !important; margin: 4px auto 0 !important; justify-content: center !important; border-radius: 50% !important; }
 .ocw-x-dock button[aria-label="Account menu"] > :not(:first-child) { display: none !important; }
 
+}
+html:not([data-frost-off~="xTabsTrends"]) {
 /* Header tabs: segmented glass pill. */
 main header.x-page-header-surface { background: rgb(0 0 0 / 0.7) !important; -webkit-backdrop-filter: blur(18px); backdrop-filter: blur(18px); }
 main header [role="tablist"] {
@@ -67,8 +70,10 @@ main header div:has(> [role="tablist"]) { justify-content: center !important; }
 #sidebar-compose-post > span, #sidebar-compose-post span:has(> svg) { opacity: 1 !important; }
 aside section[data-ocw-x="keep"] { border: 1px solid rgb(255 255 255 / 0.07) !important; }
 
+}
+html:not([data-frost-off~="xDock"]) {
 /* Subtler dividers (feed, composer, header): ~6 % white instead of 15-20 %. */
-:root { --x-border-divider: rgb(255 255 255 / 0.06) !important; --x-border-normal: rgb(255 255 255 / 0.07) !important; }
+& { --x-border-divider: rgb(255 255 255 / 0.06) !important; --x-border-normal: rgb(255 255 255 / 0.07) !important; }
 
 /* X draws squircle corners (corner-shape: superellipse); our glass surfaces want true round pills. */
 main header [role="tablist"], main header [role="tablist"] > button,
@@ -76,12 +81,14 @@ main header [role="tablist"], main header [role="tablist"] > button,
 aside form[role="search"] *, aside section[data-ocw-x] { corner-shape: round !important; }
 
 /* No lines: X dividers and column borders off; spacing separates posts. */
-:root { --x-border-divider: transparent !important; --x-border-normal: transparent !important; }
+& { --x-border-divider: transparent !important; --x-border-normal: transparent !important; }
 main header [role="tablist"] { border-color: transparent !important; }
 /* Keep a faint outline on cards inside posts (quotes, link cards); columns and header stay borderless. */
-:root { --x-border-normal: rgb(255 255 255 / 0.08) !important; }
+& { --x-border-normal: rgb(255 255 255 / 0.08) !important; }
 main, main header div:has(> [role="tablist"]) { border-color: transparent !important; }
 
+}
+html:not([data-frost-off~="xTabsTrends"]) {
 /* Right column: narrower (300 px) and compact trends (Figma 113:351 G). */
 aside:has(nav[aria-label="Footer"]) { width: 324px !important; min-width: 0 !important; flex: none !important; }
 aside:has(nav[aria-label="Footer"]) > div > div { width: 300px !important; max-width: 300px !important; padding-left: 0 !important; padding-right: 0 !important; margin-left: 24px; }
@@ -92,3 +99,4 @@ aside section[data-ocw-x="keep"] > div:first-child { min-height: 0 !important; p
 aside section[data-ocw-x="keep"] [role="link"] { padding: 0 !important; margin: 0 14px 0 16px !important; position: relative; }
 aside section[data-ocw-x="keep"] [role="link"] > div { padding: 10px 0 !important; }
 aside section[data-ocw-x="keep"] li > div { padding: 0 0 4px !important; }
+}

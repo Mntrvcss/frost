@@ -192,3 +192,21 @@ function Test-FileFree([string]$Path) {
     if (-not (Test-Path -LiteralPath $Path)) { return $true }
     try { $s = [IO.File]::Open($Path, 'Open', 'ReadWrite', 'None'); $s.Close(); return $true } catch { return $false }
 }
+
+# ---- Apps & features entry (per user, no administrator) ----
+function Get-FrostUninstallKey {
+    $root = if ($env:OCW_UNINSTALL_ROOT) { $env:OCW_UNINSTALL_ROOT } else { 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall' }
+    return (Join-Path $root 'Frost')
+}
+function Register-FrostUninstall([string]$KitHome, [string]$Version) {
+    $k = Get-FrostUninstallKey
+    New-Item -Path $k -Force | Out-Null
+    $un = 'powershell.exe -NoProfile -ExecutionPolicy Bypass -WindowStyle Hidden -File "' + (Join-Path $KitHome 'uninstall.ps1') + '" -SkipRunningCheck'
+    $vals = @{ DisplayName = 'Frost'; Publisher = 'Frost'; DisplayVersion = $Version; DisplayIcon = (Join-Path $KitHome 'files\frost.ico'); InstallLocation = $KitHome; UninstallString = $un }
+    foreach ($n in $vals.Keys) { New-ItemProperty -Path $k -Name $n -Value $vals[$n] -PropertyType String -Force | Out-Null }
+    foreach ($n in 'NoModify', 'NoRepair') { New-ItemProperty -Path $k -Name $n -Value 1 -PropertyType DWord -Force | Out-Null }
+}
+function Unregister-FrostUninstall {
+    $k = Get-FrostUninstallKey
+    if (Test-Path -LiteralPath $k) { Remove-Item -LiteralPath $k -Recurse -Force -ErrorAction SilentlyContinue }
+}

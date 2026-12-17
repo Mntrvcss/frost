@@ -3719,3 +3719,39 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-xp-mi:hover:not(:disabled) { background: rgb(255 255 255 / 0.07); }
 .ocw-xp-mi:disabled { color: var(--og-text-3); }
 .ocw-xp-sep { height: 1px; margin: 4px 6px; background: var(--og-divider); }
+
+/* ==== Settings leftovers (B4) ============================================= */
+/* span wrappers around groups must not get the block padding/border (stray line) */
+.vivaldi-settings section.setting-section > div[data-anchor] > span { display: contents !important; padding: 0 !important; border: 0 !important; }
+.vivaldi-settings section.setting-section > div[data-anchor] > span > .setting-group { border-top: 1px solid var(--og-divider); }
+/* trailing "Reset Settings" block sits outside a section: give it the same card */
+.vivaldi-settings .settings-content > div:not(.settings-donation-suggestion):not(.ocw-set-about):has(> div > h2) {
+  max-width: 720px; box-sizing: border-box; background: var(--og-panel); border: 1px solid var(--og-divider); border-radius: 14px;
+  margin: 0 auto 24px !important; padding: 0 !important; overflow: hidden;
+}
+.vivaldi-settings .settings-content > div:not(.settings-donation-suggestion):not(.ocw-set-about):has(> div > h2) > div:first-child { display: block !important; margin: 0 !important; padding: 0 !important; }
+.vivaldi-settings .settings-content > div:not(.settings-donation-suggestion):not(.ocw-set-about) > div > h2 {
+  margin: 0 !important; padding: 15px 18px 6px !important; border: 0 !important;
+  font: 600 10.5px/1 var(--og-font) !important; letter-spacing: 0.07em; text-transform: uppercase; color: var(--og-text-3) !important;
+}
+.vivaldi-settings .settings-content > div:not(.settings-donation-suggestion):not(.ocw-set-about) > .setting-group {
+  display: block !important; width: auto !important; max-width: none !important; margin: 0 !important; padding: 8px 18px 14px !important; border: 0;
+}
+/* icon-only toolbar buttons (master/detail +/- etc.) keep their glyph */
+.vivaldi-settings .master-detail button.button-toolbar { padding: 0 !important; min-width: 30px; height: 28px; display: inline-flex !important; align-items: center; justify-content: center; }
+.vivaldi-settings .master-detail button.button-toolbar svg { width: 16px !important; height: 16px !important; flex: none; fill: currentColor; color: var(--og-text-2); }
+.vivaldi-settings .master-detail button.button-toolbar svg path { fill: currentColor; }
+/* nested groups: no truncated divider */
+.vivaldi-settings section.setting-section .setting-group .setting-group { border-top: 0 !important; }
+/* master/detail lists: transparent rows, hairline separators, soft hover (no stripes) */
+.vivaldi-settings .master-items { background: transparent !important; background-image: none !important; }
+.vivaldi-settings .master-items .item { background: transparent !important; border: 0 !important; border-bottom: 1px solid var(--og-divider) !important; border-radius: 0; color: var(--og-text); }
+.vivaldi-settings .master-items .item:hover { background: rgba(255,255,255,.04) !important; }
+.vivaldi-settings .master-items .item.item-selected { background: rgba(169,184,255,.12) !important; color: var(--og-accent); }
+.vivaldi-settings .setting-subgroup { display: block !important; width: 100% !important; box-sizing: border-box; }
+.vivaldi-settings .setting-subgroup > .setting-single { width: 100% !important; box-sizing: border-box; }
+.vivaldi-settings section.setting-section > div[data-anchor] > :has(> .setting-group) { padding: 0 !important; }
+.vivaldi-settings .VivaldiDropdown-Button { background: var(--og-field) !important; border: 1px solid var(--og-divider) !important; border-radius: 10px !important; color: var(--og-text); }
+.vivaldi-settings .VivaldiDropdown-Button:hover { background: rgba(255,255,255,.07) !important; }
+.vivaldi-settings section.setting-section > div[data-anchor] > div:has(div.setting-group):not(.setting-group) { padding: 0 !important; border-top: 0 !important; }
+.ocw-snd-track[hidden] { display: none; }

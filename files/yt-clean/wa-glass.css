@@ -1,3 +1,4 @@
+html:not([data-frost-off~="waGlass"]) {
 /* WhatsApp Glass (Figma 102:351, option A: floating cards).
    Structural selectors only (#app, #side, #main, data-testid, WDS variables):
    WhatsApp's atomic class names change between releases. */
@@ -12,7 +13,7 @@
   --wag-gap: 14px;
 }
 
-html, body, #app { background: #15172b !important; }
+&, & body, & #app { background: #15172b !important; }
 
 /* Wallpaper: soft color blobs behind everything. */
 [data-testid="wa-web-main-screen"] {
@@ -183,8 +184,8 @@ html, body, #app { background: #15172b !important; }
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-:root[style*="--wag-wall: linear-gradient(rgb(0 0 0"] #app .two > div:has(#side),
-:root[style*="--wag-wall: linear-gradient(rgb(0 0 0"] #app .two > div:has(#main) {
+&[style*="--wag-wall: linear-gradient(rgb(0 0 0"] #app .two > div:has(#side),
+&[style*="--wag-wall: linear-gradient(rgb(0 0 0"] #app .two > div:has(#main) {
   background: rgb(10 10 10 / 0.55) !important;
 }
 
@@ -219,3 +220,5 @@ html, body, #app { background: #15172b !important; }
   -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
   backdrop-filter: blur(24px) saturate(140%) !important;
 }
+}
+html[data-frost-off~="waGlass"] .wag-btn, html[data-frost-off~="waGlass"] .wag-pop { display: none !important; }

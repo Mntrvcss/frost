@@ -1,0 +1,20 @@
+// Frost Helper settings model, shared by the background worker, the content scripts and the options page.
+// Stored as one flat object under chrome.storage.local "frostHelper"; a missing key means ON.
+(() => {
+  const PARENT = {
+    hideChips: 'youtube', hideMastheadExtras: 'youtube', hideShareAsk: 'youtube', playlistRows: 'youtube', nextPreviewShuffle: 'youtube',
+    waGlass: 'whatsapp', waBubbles: 'whatsapp',
+    xDock: 'x', xTabsTrends: 'x',
+    soundBoost: 'soundEnabled',
+    wfsHint: 'wfsEnabled',
+  };
+  const MASTERS = ['youtube', 'whatsapp', 'x', 'soundEnabled', 'wfsEnabled'];
+  const KEYS = [...MASTERS, ...Object.keys(PARENT)];
+  const val = (s, k) => !s || s[k] !== false;
+  // Features that are effectively off: "Everything" off, own switch off, or the site master off.
+  const offList = s => {
+    const all = val(s, 'everything');
+    return KEYS.filter(k => !all || !val(s, k) || (PARENT[k] && !val(s, PARENT[k])));
+  };
+  self.FrostCfg = { KEY: 'frostHelper', PARENT, MASTERS, KEYS, val, offList, isOn: (s, k) => !offList(s).includes(k) };
+})();

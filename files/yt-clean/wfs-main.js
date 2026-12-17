@@ -26,6 +26,8 @@
   });
   toBridge({ t: 'hello' });
 
+  // Frost Helper switches: html[data-frost-off="..."], published by frost-flags.js (absent = on).
+  const frostOff = k => (document.documentElement.getAttribute('data-frost-off') || '').split(' ').includes(k);
   const isMax = () => {
     if (winMax !== null) return winMax;
     try { return outerWidth >= screen.availWidth - 8 && outerHeight >= screen.availHeight - 8; } catch { return true; }
@@ -83,6 +85,7 @@
 
   // ---- hint pill (shadow DOM so site CSS cannot touch it) ----
   const showHint = () => {
+    if (frostOff('wfsHint')) return;
     hideHint(true);
     const host = document.createElement('div');
     host.setAttribute('style', 'all:initial!important;position:fixed!important;inset:0!important;pointer-events:none!important;z-index:2147483647!important;background:none!important;border:0!important;margin:0!important;padding:0!important;overflow:visible!important');
@@ -157,7 +160,7 @@
 
   const request = nativeLike(function requestFullscreen() {
     const el = this;
-    if (isMax() || shiftNow() || realActive() || !(el instanceof Element)) return origReq.apply(el, arguments);
+    if (frostOff('wfsEnabled') || isMax() || shiftNow() || realActive() || !(el instanceof Element)) return origReq.apply(el, arguments);
     if (!el.isConnected) return Promise.reject(new TypeError('Element is not connected'));
     enter(el, true);
     return Promise.resolve();
