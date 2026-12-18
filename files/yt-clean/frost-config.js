@@ -3,12 +3,14 @@
 (() => {
   const PARENT = {
     hideChips: 'youtube', hideMastheadExtras: 'youtube', hideShareAsk: 'youtube', playlistRows: 'youtube', nextPreviewShuffle: 'youtube',
-    waGlass: 'whatsapp', waBubbles: 'whatsapp',
+    waGlass: 'whatsapp',
+    gmailDark: 'gmail',
     xDock: 'x', xTabsTrends: 'x',
     soundBoost: 'soundEnabled',
     wfsHint: 'wfsEnabled',
+    aiPill: 'aiEnabled',
   };
-  const MASTERS = ['youtube', 'whatsapp', 'x', 'soundEnabled', 'wfsEnabled'];
+  const MASTERS = ['youtube', 'whatsapp', 'gmail', 'x', 'soundEnabled', 'wfsEnabled', 'aiEnabled'];
   const KEYS = [...MASTERS, ...Object.keys(PARENT)];
   const val = (s, k) => !s || s[k] !== false;
   // Features that are effectively off: "Everything" off, own switch off, or the site master off.

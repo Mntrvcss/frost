@@ -16,11 +16,14 @@
       s.dataset.ocwX = KEEP.test(head) ? 'keep' : 'hide';
     }
   }
+  // X mutates constantly: run at most every ~250ms, when the browser is idle, and only watch the app root.
   let queued = false;
-  new MutationObserver(() => {
+  const run = () => { queued = false; tag(); };
+  const mo = new MutationObserver(() => {
     if (queued) return;
     queued = true;
-    requestAnimationFrame(() => { queued = false; tag(); });
-  }).observe(document.documentElement, { childList: true, subtree: true });
+    setTimeout(() => { (window.requestIdleCallback || (f => f()))(run, { timeout: 500 }); }, 250);
+  });
+  mo.observe(document.getElementById('react-root') || document.documentElement, { childList: true, subtree: true });
   tag();
 })();

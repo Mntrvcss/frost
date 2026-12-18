@@ -196,25 +196,6 @@ html:not([data-frost-off~="waGlass"]) {
   backdrop-filter: blur(24px) saturate(140%) !important;
 }
 
-/* Message bubbles toggle in the wallpaper popover. */
-.wag-pop-toggle {
-  display: flex; align-items: center; justify-content: space-between; gap: 10px;
-  margin-top: 14px; padding-top: 12px; border-top: 1px solid rgb(255 255 255 / 0.1); cursor: pointer;
-}
-.wag-pop-toggle span { display: grid; gap: 3px; }
-.wag-pop-toggle b { font-weight: 500; }
-.wag-pop-toggle small { font-size: 11px; color: rgb(255 255 255 / 0.5); }
-.wag-pop-toggle input {
-  appearance: none; flex: none; width: 40px; height: 22px; margin: 0; border-radius: 11px; cursor: pointer;
-  background: rgb(255 255 255 / 0.18); position: relative; transition: background-color 0.15s ease;
-}
-.wag-pop-toggle input::after {
-  content: ""; position: absolute; top: 2px; left: 2px; width: 18px; height: 18px; border-radius: 50%;
-  background: #fff; transition: transform 0.15s ease;
-}
-.wag-pop-toggle input:checked { background: #25d366; }
-.wag-pop-toggle input:checked::after { transform: translateX(18px); }
-
 /* Blur on the chat list too (the rail stays flat). */
 #app .two > div:has(#side) {
   -webkit-backdrop-filter: blur(24px) saturate(140%) !important;

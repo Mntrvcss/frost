@@ -5,10 +5,6 @@
   self.__frostFlags = true;
   const C = self.FrostCfg;
   let cur = {};
-  const isWa = location.hostname === 'web.whatsapp.com';
-  const ls = () => { try { return localStorage.getItem('ocw-wa-bubbles'); } catch { return null; } };
-  const lsSet = v => { try { if (localStorage.getItem('ocw-wa-bubbles') !== v) localStorage.setItem('ocw-wa-bubbles', v); } catch { /* storage blocked */ } };
-
   self.__frostSet = patch => chrome.storage.local.get(C.KEY)
     .then(r => chrome.storage.local.set({ [C.KEY]: { ...(r[C.KEY] || {}), ...patch } })).catch(() => {});
 
@@ -19,15 +15,20 @@
       const v = C.offList(cur).join(' ');
       if (v) { if (el.getAttribute('data-frost-off') !== v) el.setAttribute('data-frost-off', v); } else el.removeAttribute('data-frost-off');
     }
-    if (isWa) {
-      // Message bubbles: wa-notify.js (page world) and the in-page toggle read this localStorage key.
-      // One-time adoption of a choice made with the in-page toggle before this option existed.
-      if (!cur.waMig) { self.__frostSet(ls() === 'off' ? { waBubbles: false, waMig: true } : { waMig: true }); return; }
-      lsSet(C.isOn(cur, 'waBubbles') ? 'on' : 'off');
-    }
   };
-  try {
-    chrome.storage.local.get(C.KEY).then(r => apply(r[C.KEY]), () => {});
-    chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[C.KEY]) apply(ch[C.KEY].newValue); });
-  } catch { /* extension reloaded */ }
+  const start = () => {
+    try {
+      chrome.storage.local.get(C.KEY).then(r => apply(r[C.KEY]), () => {});
+      chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[C.KEY]) apply(ch[C.KEY].newValue); });
+    } catch { /* extension reloaded */ }
+  };
+  // YouTube, WhatsApp and X need the switches from the start. Every other frame (only the windowed-fullscreen
+  // script reads them there) waits for its first sign of life instead of reading storage on every page load.
+  if (/(^|\.)(youtube\.com|whatsapp\.com|x\.com)$/.test(location.hostname)) start();
+  else {
+    let began = false;
+    const go = () => { if (began) return; began = true; for (const t of EV) window.removeEventListener(t, go, true); start(); };
+    const EV = ['pointermove', 'pointerdown', 'keydown', 'focus', 'touchstart'];
+    for (const t of EV) window.addEventListener(t, go, { capture: true, passive: true });
+  }
 })();

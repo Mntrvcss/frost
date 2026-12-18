@@ -1,12 +1,20 @@
 // Frost Helper switches arrive as html[data-frost-off="..."] (see frost-flags.js); absent = on.
 const frostIsOff = k => (document.documentElement.getAttribute('data-frost-off') || '').split(' ').includes(k);
-const frostAttr = { attributes: true, attributeFilter: ['data-frost-off'] };
 
-// Adds the next video's thumbnail to the collapsed playlist card.
+// One refresh drives every YouTube polish below. It runs on YouTube's own navigation events, when the
+// playlist panel changes (observer scoped to that panel only), when a switch flips, and on a slow
+// fallback timer that only works on watch pages. There is no document-wide observer.
 (() => {
-  const sync = () => {
+  const SVG = 'http://www.w3.org/2000/svg';
+  const KEY = 'ocw-yt-shuffle';
+  const lsGet = () => { try { return localStorage.getItem(KEY); } catch { return null; } };
+  const isOn = () => lsGet() === '1';
+  const panelOf = () => document.querySelector('ytd-playlist-panel-renderer#playlist');
+
+  // Adds the next video's thumbnail to the collapsed playlist card.
+  const syncNextThumb = () => {
     if (frostIsOff('nextPreviewShuffle')) { document.querySelector('.ocw-yt-next-thumb')?.remove(); return; }
-    const panel = document.querySelector('ytd-playlist-panel-renderer#playlist');
+    const panel = panelOf();
     if (!panel) return;
     const row = panel.querySelector('#header-top-row');
     if (!row) return;
@@ -26,18 +34,9 @@ const frostAttr = { attributes: true, attributeFilter: ['data-frost-off'] };
     }
     if (img.src !== src) img.src = src;
   };
-  let timer = 0;
-  new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(sync, 300); })
-    .observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['selected', 'collapsed', 'data-frost-off'] });
-})();
 
-// Shuffle for playlists that lack YouTube's own (Mixes): when the current
-// video is about to end, jump to a random other item instead of the next one.
-(() => {
-  const KEY = 'ocw-yt-shuffle';
-  const isOn = () => localStorage.getItem(KEY) === '1';
-  const SVG = 'http://www.w3.org/2000/svg';
-
+  // Shuffle for playlists that lack YouTube's own (Mixes): when the current
+  // video is about to end, jump to a random other item instead of the next one.
   const makeButton = () => {
     const b = document.createElement('button');
     b.className = 'ocw-yt-shuffle';
@@ -52,14 +51,13 @@ const frostAttr = { attributes: true, attributeFilter: ['data-frost-off'] };
     b.append(svg, label);
     b.addEventListener('click', e => {
       e.preventDefault(); e.stopPropagation();
-      localStorage.setItem(KEY, isOn() ? '0' : '1');
-      sync();
+      try { localStorage.setItem(KEY, isOn() ? '0' : '1'); } catch { /* storage blocked */ }
+      syncShuffle();
     });
     return b;
   };
-
-  const sync = () => {
-    const panel = document.querySelector('ytd-playlist-panel-renderer#playlist');
+  const syncShuffle = () => {
+    const panel = panelOf();
     const actions = panel?.querySelector('#playlist-actions');
     if (frostIsOff('nextPreviewShuffle')) { actions?.querySelector('.ocw-yt-shuffle')?.remove(); return; }
     if (!actions) return;
@@ -70,13 +68,12 @@ const frostAttr = { attributes: true, attributeFilter: ['data-frost-off'] };
     if (!btn) { btn = makeButton(); actions.prepend(btn); }
     btn.setAttribute('aria-pressed', String(isOn()));
   };
-
   let jumped = false;
   const onTime = e => {
     const v = e.target;
     if (!(v instanceof HTMLVideoElement) || !v.classList.contains('html5-main-video')) return;
     if (frostIsOff('nextPreviewShuffle') || !isOn() || jumped || !v.duration || v.duration - v.currentTime > 0.8) return;
-    const panel = document.querySelector('ytd-playlist-panel-renderer#playlist');
+    const panel = panelOf();
     if (!panel || panel.querySelector('#start-actions button')) return;
     const items = [...panel.querySelectorAll('ytd-playlist-panel-video-renderer:not([selected]) a#wc-endpoint')];
     if (!items.length) return;
@@ -87,34 +84,67 @@ const frostAttr = { attributes: true, attributeFilter: ['data-frost-off'] };
   document.addEventListener('timeupdate', onTime, true);
   document.addEventListener('loadstart', e => { if (e.target instanceof HTMLVideoElement) jumped = false; }, true);
 
-  let timer = 0;
-  new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(sync, 300); })
-    .observe(document.documentElement, { subtree: true, childList: true, attributes: true, attributeFilter: ['data-frost-off'] });
-})();
-
-// Keeps the expanded playlist panel exactly as tall as the video player.
-(() => {
+  // Keeps the expanded playlist panel exactly as tall as the video player.
   let ro = null, watched = null;
-  const apply = () => {
+  const applyHeight = () => {
     const player = document.querySelector('ytd-watch-flexy #player');
-    const panel = document.querySelector('ytd-playlist-panel-renderer#playlist');
+    const panel = panelOf();
     if (!player || !panel) return;
     const h = Math.round(player.getBoundingClientRect().height);
     if (h > 120) panel.style.setProperty('--ocw-player-h', h + 'px');
     else panel.style.removeProperty('--ocw-player-h');
   };
-  const hook = () => {
+  const hookPlayer = () => {
     const player = document.querySelector('ytd-watch-flexy #player');
     if (player && player !== watched) {
       ro?.disconnect();
-      ro = new ResizeObserver(apply);
+      ro = new ResizeObserver(applyHeight);
       ro.observe(player);
       watched = player;
     }
-    apply();
+    applyHeight();
   };
-  let timer = 0;
-  new MutationObserver(() => { clearTimeout(timer); timer = setTimeout(hook, 300); })
-    .observe(document.documentElement, { subtree: true, childList: true });
-  window.addEventListener('resize', apply);
+  window.addEventListener('resize', applyHeight);
+
+  // Default clean: YouTube opens a persistent guide on wide pages. Fold it away once per page load
+  // (unless the user already used the hamburger); afterwards the hamburger opens the overlay drawer.
+  let guideDone = false, guideTries = 0;
+  document.addEventListener('click', e => { if (e.isTrusted && e.target.closest && e.target.closest('#guide-button')) guideDone = true; }, true);
+  const foldGuide = () => {
+    if (guideDone || frostIsOff('youtube')) return;
+    const app = document.querySelector('ytd-app');
+    if (!app || ++guideTries > 8) { guideDone = true; return; }
+    if (app.hasAttribute('guide-persistent-and-visible')) {
+      const btn = document.querySelector('ytd-masthead #guide-button button') || document.querySelector('ytd-masthead #guide-button');
+      if (btn) { btn.click(); guideDone = true; }
+    }
+  };
+
+  // ---- scheduling ----
+  let panelObs = null, panelEl = null, timer = 0;
+  const attachPanel = () => {
+    const panel = panelOf();
+    if (panel === panelEl) return;
+    panelObs?.disconnect(); panelObs = null; panelEl = panel;
+    if (!panel) return;
+    panelObs = new MutationObserver(schedule);
+    panelObs.observe(panel, { subtree: true, childList: true, attributes: true, attributeFilter: ['selected', 'collapsed'] });
+  };
+  const refresh = () => {
+    timer = 0;
+    foldGuide();
+    attachPanel();
+    syncNextThumb();
+    syncShuffle();
+    hookPlayer();
+  };
+  function schedule() { clearTimeout(timer); timer = setTimeout(refresh, 250); }
+  const burst = () => { for (const ms of [0, 400, 1200, 2800]) setTimeout(schedule, ms); };
+  document.addEventListener('yt-navigate-finish', burst, true);
+  document.addEventListener('yt-page-data-updated', burst, true);
+  // A switch flipped in the options page: only the attribute on <html> is watched (no subtree).
+  new MutationObserver(schedule).observe(document.documentElement, { attributes: true, attributeFilter: ['data-frost-off'] });
+  // Fallback if an event is missed: cheap, watch pages only, never while hidden.
+  setInterval(() => { if (location.pathname === '/watch' && !document.hidden) schedule(); }, 4000);
+  burst();
 })();

@@ -1,13 +1,13 @@
 /* YouTube Clean: hides interface parts that are not used. */
 
 html:not([data-frost-off~="youtube"]) {
-/* Left guide: hamburger, mini guide (Home, Shorts, Subscriptions, You) and full drawer. */
-#guide-button,
-ytd-mini-guide-renderer,
-tp-yt-app-drawer#guide,
-#guide { display: none !important; }
+/* Left guide: no mini guide and no pushed sidebar. The hamburger stays: it opens YouTube's own guide
+   (Home, Shorts, Subscriptions, You > History, Playlists, Watch later) as an overlay. yt-polish.js folds
+   the persistent guide away once per page load. */
+ytd-mini-guide-renderer { display: none !important; }
 ytd-app[mini-guide-visible] ytd-page-manager,
 ytd-app[guide-persistent-and-visible] ytd-page-manager { margin-left: 0 !important; }
+ytd-app[guide-persistent-and-visible] tp-yt-app-drawer#guide { z-index: 2030 !important; background: var(--yt-spec-base-background, #0f0f0f); box-shadow: 0 0 28px rgb(0 0 0 / 0.55); }
 
 }
 html:not([data-frost-off~="hideChips"]) {
@@ -22,7 +22,7 @@ ytd-watch-next-secondary-results-renderer yt-chip-cloud-renderer { display: none
 html:not([data-frost-off~="hideMastheadExtras"]) {
 /* Masthead: voice search, Create and notifications. */
 #voice-search-button,
-ytd-masthead #buttons > ytd-button-renderer,
+ytd-masthead #buttons > ytd-button-renderer:not(:has(a[href*="accounts.google.com"])),
 ytd-masthead #buttons > :has(button[aria-label="Crear"]),
 ytd-masthead #buttons > :has(button[aria-label="Create"]),
 ytd-notification-topbar-button-renderer { display: none !important; }

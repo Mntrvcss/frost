@@ -1,0 +1,159 @@
+/* Gmail dark, "Frost tint" palette (Figma 1wmYcQGrKd4oMU6hNWlJa0, page 109, variant B).
+   Gmail's class names are obfuscated and change over time. Selectors are therefore ordered by
+   stability: ARIA roles and [gh] attributes first, then long-lived classes that userstyles have
+   relied on for years. Every obfuscated class is explained next to its rule.
+   Gates: html[data-fh-gm="off"] is set by gmail-dark.js when the switch is off, "probe" while it
+   measures Gmail's own theme. html[data-frost-off~="gmailDark"] is the shared Frost switch.
+   Message bodies are inverted in place (see .a3s below), never with a page-wide filter. */
+
+:root {
+  --fh-gm-bg: #121318;            /* page and left sidebar */
+  --fh-gm-panel: #17181b;         /* main mail panel, read rows */
+  --fh-gm-unread: #1c1d24;
+  --fh-gm-hover: #202129;
+  --fh-gm-sep: #26272e;           /* row separators */
+  --fh-gm-text: #ececf1;
+  --fh-gm-text2: #9a9cab;
+  --fh-gm-accent: #9d9bff;
+  --fh-gm-compose: #2e2f6b;
+  --fh-gm-compose-text: #dcdbff;
+  --fh-gm-active: #262757;
+  --fh-gm-active-text: #d6d5ff;
+  --fh-gm-search: #1d1e24;
+  --fh-gm-line: rgb(255 255 255 / 0.06);
+  --fh-gm-radius: 16px;
+}
+
+html:not([data-fh-gm="off"]):not([data-fh-gm="probe"]):not([data-frost-off~="gmailDark"]) {
+  color-scheme: dark;
+  background: var(--fh-gm-bg);
+
+  & body { background: var(--fh-gm-bg) !important; color: var(--fh-gm-text); }
+
+  /* Page chrome: .nH is Gmail's generic layout wrapper, .aeN the sidebar column. */
+  & .nH, & .aeN, & [role="navigation"], & [role="banner"] { background-color: transparent; color: var(--fh-gm-text); }
+  & [role="banner"] { border-color: transparent; }
+
+  /* Search field: role=search is stable, .gb_* classes are not (kept out on purpose). */
+  & form[role="search"] { background: var(--fh-gm-search) !important; border: 1px solid var(--fh-gm-line); border-radius: var(--fh-gm-radius); box-shadow: none; }
+  & form[role="search"] input { background: transparent !important; color: var(--fh-gm-text) !important; }
+  & form[role="search"] input::placeholder { color: var(--fh-gm-text2) !important; }
+
+  /* Main panel: .ar4.z is the rounded card around the inbox; the parent .nH paints its fill. */
+  & .nH:has(> .nH.ar4), & .ar4.z {
+    background: var(--fh-gm-panel) !important;
+    border-radius: var(--fh-gm-radius);
+    overflow: hidden;
+    border: 1px solid var(--fh-gm-line);
+    color: var(--fh-gm-text);
+  }
+  & [role="main"], & [role="main"] .Cp, & [role="main"] .UI, & [role="main"] .aDP, & [role="main"] .ae4 { background: transparent !important; }
+
+  /* Left nav. .TO is a nav row, .nZ/.ain marks the active one, .aio/.nU hold the label text. */
+  & [role="navigation"] .TO, & [role="navigation"] .nU, & [role="navigation"] .aio, & [role="navigation"] a { color: var(--fh-gm-text) !important; }
+  & [role="navigation"] .TO:hover { background: var(--fh-gm-hover); }
+  & [role="navigation"] .aim.ain .TO, & [role="navigation"] .TO.nZ {
+    background: var(--fh-gm-active) !important;
+  }
+  & [role="navigation"] .aim.ain .TO *, & [role="navigation"] .TO.nZ * { color: var(--fh-gm-active-text) !important; }
+  & [role="navigation"] .bsU { color: var(--fh-gm-text2); } /* unread counters */
+
+  /* Compose button: gh="cm" is Gmail's long-lived hook for it. */
+  & [gh="cm"], & .T-I.T-I-KE.L3 {
+    background: var(--fh-gm-compose) !important;
+    color: var(--fh-gm-compose-text) !important;
+    border-radius: var(--fh-gm-radius) !important;
+    border: 0 !important;
+    box-shadow: none !important;
+  }
+  & [gh="cm"] *, & .T-I.T-I-KE.L3 * { color: var(--fh-gm-compose-text) !important; }
+
+  /* Tabs (Primary/Promotions/Social): .aAy is a tab, aria-selected is the state. */
+  & [role="tab"] { color: var(--fh-gm-text2) !important; background: transparent !important; }
+  & [role="tab"][aria-selected="true"] { color: var(--fh-gm-accent) !important; border-bottom-color: var(--fh-gm-accent) !important; }
+  & [role="tablist"] { border-bottom-color: var(--fh-gm-sep); }
+
+  /* Toolbar above the list: [gh="tm"] is the list toolbar. */
+  & [gh="tm"], & [gh="mtb"] { background: transparent !important; border-color: var(--fh-gm-sep) !important; }
+  & .G-atb { background: var(--fh-gm-panel) !important; } /* sticky toolbar must hide rows scrolling under it */
+
+  /* Message list. .zA = row, .zE = unread, .yO = read (userstyle staples for a decade). */
+  & tr.zA { background: var(--fh-gm-panel) !important; color: var(--fh-gm-text2); border-bottom: 1px solid var(--fh-gm-sep) !important; box-shadow: none; }
+  & tr.zA > td { background: transparent !important; border-color: transparent !important; }
+  & tr.zA.zE { background: var(--fh-gm-unread) !important; color: var(--fh-gm-text); }
+  & tr.zA.yO { background: var(--fh-gm-panel) !important; }
+  & tr.zA:hover { background: var(--fh-gm-hover) !important; box-shadow: none; }
+  & tr.zA.x7 { background: var(--fh-gm-active) !important; } /* .x7 = selected (checkbox ticked) row */
+  & tr.zA.zE .yX, & tr.zA.zE .bog, & tr.zA.zE .bqe, & tr.zA.zE .y6 { color: var(--fh-gm-text) !important; }          /* sender, subject */
+  & tr.zA.yO .yX, & tr.zA.yO .bog, & tr.zA.yO .bqe, & tr.zA.yO .y6 { color: var(--fh-gm-text2) !important; }
+  & tr.zA .y2, & tr.zA .xW, & tr.zA .xY { color: var(--fh-gm-text2) !important; }                                       /* snippet, date */
+  & tr.zA .bq3 { color: inherit; }
+  & .Cp, & .F.cf.zt { background: transparent; }
+
+  /* Links and accents. */
+  & [role="main"] a:not(.ar):not([class*="gb_"]) { color: var(--fh-gm-accent); }
+
+  /* Opened conversation. .adn = one message, .a3s = the HTML body (see the inversion below). */
+  & .ha, & .hP, & .gD, & .g3, & .gH .go, & .iw, & .adn .gE, & .adn .ajA { color: var(--fh-gm-text) !important; }
+  & .adn, & .h7, & .gs, & .kv, & .kQ { background: transparent !important; color: var(--fh-gm-text); border-color: var(--fh-gm-sep); }
+  & .adn .g2, & .adn .go, & .adn .gI { color: var(--fh-gm-text2) !important; }
+  & .ii.gt { background: transparent; }
+  /* Message content: scoped smart inversion (the idea behind Gmail mobile's dark mode), applied to the
+     .a3s body only. invert(1) + hue-rotate(180deg) flips lightness but keeps hues; mix-blend-mode: screen then
+     lifts the resulting black to the panel color (#17181b) instead of pure black. Media is restored with the exact
+     inverse filter (hue-rotate then invert), so photos, logos and banners keep their real colors. Only the outermost
+     media element is restored (the :not(:is(...) *) guard) to avoid double inversion. [data-fh-gm-rev] (set by
+     gmail-dark.js) marks blocks that are already dark (e.g. a navy header band): they are restored like media and
+     keep their designed look. Emails that are already dark get data-fh-gm-dark and are left alone. */
+  & .a3s { background: #fff !important; color: #202124; border-radius: 12px; padding: 14px 16px; filter: invert(1) hue-rotate(180deg); mix-blend-mode: screen; }
+  & .a3s a { color: #1a0dab; }
+  & .a3s :is(img, video, picture, canvas, svg image, [style*="background-image"], [background], [data-fh-gm-rev]):not(:is(img, video, picture, canvas, svg image, [style*="background-image"], [background], [data-fh-gm-rev]) *),
+  & .a3s .ajR, & .a3s .ajT { filter: hue-rotate(180deg) invert(1); } /* .ajR/.ajT = Gmail's own trimmed-content toggle inside the body */
+  & .a3s[data-fh-gm-dark] { filter: none; mix-blend-mode: normal; background: transparent !important; }
+  & .a3s[data-fh-gm-dark] :is(img, video, picture, canvas, svg image, [style*="background-image"], [background], [data-fh-gm-rev]):not(:is(img, video, picture, canvas, svg image, [style*="background-image"], [background], [data-fh-gm-rev]) *), & .a3s[data-fh-gm-dark] .ajR, & .a3s[data-fh-gm-dark] .ajT { filter: none; }
+
+  /* Inline reply bar below a conversation: .amn wraps it, .nr (its parent) is the white strip, .ams its Reply/Forward pills. */
+  & .nr:has(.amn), & .amn .nr { background: var(--fh-gm-search) !important; border: 1px solid var(--fh-gm-line); color: var(--fh-gm-text); }
+  & .amn .ams { background: transparent !important; color: var(--fh-gm-text) !important; border-color: var(--fh-gm-line) !important; }
+
+  /* Attachments and label chips keep their own colors; only the surrounding wrapper is dark. */
+  & .aQH, & .brc { background: transparent; }
+
+  /* Menus, dialogs, tooltips, popovers: .J-M menu, .Kj-JD dialog, .T-P-ZH/.ay tooltips. */
+  & .J-M, & .Kj-JD, & .Kj-JD-Jz, & .Kj-JD-K7 { background: #1d1e24 !important; color: var(--fh-gm-text) !important; border: 1px solid var(--fh-gm-line); border-radius: 12px; box-shadow: 0 12px 32px rgb(0 0 0 / 0.5); }
+  & .J-N, & .J-N .J-N-Jz { color: var(--fh-gm-text) !important; }
+  & .J-N-JT, & .J-N:hover { background: var(--fh-gm-hover) !important; }
+  & .J-M-JN, & .J-Kh { border-color: var(--fh-gm-sep); }
+  & .Kj-JD-K7 { border-bottom: 1px solid var(--fh-gm-sep); }
+  & .Kj-JD input, & .Kj-JD textarea { background: var(--fh-gm-search); color: var(--fh-gm-text); }
+
+  /* Compose window. .AD is the floating compose, .aaZ/.aoI its shells, .aYF the title bar, .aGb the
+     recipient box, .Ap the editor cell, .Am the editable body, .btA the send row. */
+  & .AD, & .aaZ, & .AD .aoI { background: #1d1e24 !important; color: var(--fh-gm-text); }
+  & .aaZ { border-radius: 16px 16px 0 0; box-shadow: 0 0 0 1px var(--fh-gm-line), 0 12px 40px rgb(0 0 0 / 0.55); }
+  /* .l.m / .l.n are the rounded title-bar frame (focused / idle); only the one holding .aYF is the compose header. */
+  & .l:has(.aYF), & .AD .aYF { background: var(--fh-gm-active) !important; color: var(--fh-gm-active-text) !important; }
+  /* Compose icons are dark sprites (.aaA toolbar glyph, .T-I-J3 delete, .aoH title-bar svg): lighten them. */
+  & .AD .aaA, & .AD .T-I-J3, & .AD .G-asx { filter: invert(1) brightness(0.9); }
+  & .AD svg.aoH { fill: var(--fh-gm-active-text) !important; }
+  & .J-Z, & .J-Z * { color: var(--fh-gm-text) !important; }
+  & .aDj { background: transparent !important; } /* bottom action row */
+  & .J-Z { background: var(--fh-gm-sep) !important; } /* formatting toolbar pill */
+  & .AD .qz, & .aCk .qz { background: transparent !important; } /* .qz = editor surface, white by default */
+  & .AD .aYF * { color: var(--fh-gm-active-text) !important; }
+  & .AD .aGb, & .AD .Ap, & .AD .afp, & .AD .aoD, & .AD .I5, & .AD .aDh, & .AD .wO, & .AD .aoP, & .AD .btC, & .AD .aO7, & .AD .Ar { background-color: transparent !important; color: var(--fh-gm-text); border-color: var(--fh-gm-sep) !important; }
+  & .AD input, & .AD textarea, & .AD .agP { background: transparent !important; color: var(--fh-gm-text) !important; border-color: var(--fh-gm-sep) !important; }
+  & .AD input::placeholder { color: var(--fh-gm-text2); }
+  & .AD .vO, & .AD .vM, & .AD .aoT, & .AD label, & .AD .gU { color: var(--fh-gm-text2) !important; }
+  & .AD .Am, & .AD .editable { background: transparent !important; color: var(--fh-gm-text) !important; caret-color: var(--fh-gm-accent); }
+  & .AD [gh="tl"] { border-color: var(--fh-gm-sep); }
+  & .AD .T-I.J-J5-Ji.aoO { background: var(--fh-gm-compose) !important; color: var(--fh-gm-compose-text) !important; } /* Send */
+  & .AD .T-I:not(.aoO) { background-color: transparent; }
+
+  /* Scrollbars follow the dark scheme. */
+  & * { scrollbar-color: #3a3b46 transparent; }
+
+  /* Gmail's own theme is light: icons are dark sprites, flip them (set by gmail-dark.js). */
+  &[data-fh-gm-base="light"] [role="main"] .asa, &[data-fh-gm-base="light"] [role="navigation"] .aAW,
+  &[data-fh-gm-base="light"] .G-tF .asa, &[data-fh-gm-base="light"] [role="banner"] .gb_A { filter: invert(0.9) hue-rotate(180deg); }
+}

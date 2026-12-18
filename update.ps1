@@ -1,4 +1,4 @@
-<#
+﻿<#
 Frost updater (Windows PowerShell 5.1). Installed to %LOCALAPPDATA%\Frost and run by the
 scheduled task "Frost Updater" at sign-in and once a day. It never asks anything and never
 closes Vivaldi; new files apply the next time Vivaldi starts.
@@ -10,15 +10,11 @@ closes Vivaldi; new files apply the next time Vivaldi starts.
   3. On every run: if a Vivaldi version folder lacks the Frost files (Vivaldi updated itself),
      re-applies them, even when there is no new release.
 
-In-browser update (Frost Helper -> native host host.ps1 -> this script):
-  -CheckOnly   Only report: prints one JSON line {ok,current,latest,newer,notes,url}; changes nothing.
-  -Json        Install run that prints one JSON line {ok,state,version|error}; skips the re-apply check.
-
 Test overrides (environment): OCW_UPDATE_API (URL of a latest-release JSON, file:// or http://),
 OCW_HOME, OCW_KITHOME, OCW_VIVALDI_ROOT, OCW_DRYRUN_PATCH=1.
 #>
 [CmdletBinding()]
-param([switch]$CheckOnly, [switch]$Json)
+param()
 $ErrorActionPreference = 'Stop'
 $ProgressPreference = 'SilentlyContinue'
 
@@ -39,18 +35,10 @@ function Write-Log([string]$m) {
     } catch { }
 }
 
-function Out-Json($o) { [Console]::Out.WriteLine(($o | ConvertTo-Json -Compress -Depth 4)) }
-
-# One run at a time (logon and daily triggers can overlap). A check never needs the lock.
-$mutex = $null
-if (-not $CheckOnly) {
-    $created = $false
-    $mutex = New-Object System.Threading.Mutex($true, 'Local\FrostUpdater', [ref]$created)
-    if (-not $created) {
-        if ($Json) { Out-Json @{ ok = $false; error = 'Another update is already running' } }
-        exit 0
-    }
-}
+# One run at a time (logon and daily triggers can overlap).
+$created = $false
+$mutex = New-Object System.Threading.Mutex($true, 'Local\FrostUpdater', [ref]$created)
+if (-not $created) { exit 0 }
 
 function New-Client {
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
@@ -65,21 +53,14 @@ function ConvertTo-Ver([string]$s) {
     [version]$s
 }
 
-function Get-ReleaseInfo($wc) {
+function Invoke-ReleaseUpdate {
+    $wc = New-Client
     $rel = $wc.DownloadString($Api) | ConvertFrom-Json
     $remote = ConvertTo-Ver $rel.tag_name
     $vf = Join-Path $Home2 'version.txt'
     $local = [version]'0.0.0'
     if (Test-Path -LiteralPath $vf) { try { $local = ConvertTo-Ver (Get-Content -LiteralPath $vf -Raw) } catch { } }
-    [pscustomobject]@{ Rel = $rel; Remote = $remote; Local = $local; VersionFile = $vf }
-}
-
-# Returns 'uptodate', 'updated', 'dryrun' or 'locked'; errors are thrown.
-function Invoke-ReleaseUpdate {
-    $wc = New-Client
-    $info = Get-ReleaseInfo $wc
-    $rel = $info.Rel; $remote = $info.Remote; $local = $info.Local; $vf = $info.VersionFile
-    if ($remote -le $local) { Write-Log ('Up to date (' + $local + ')'); return 'uptodate' }
+    if ($remote -le $local) { Write-Log ('Up to date (' + $local + ')'); return }
     Write-Log ('Update found: ' + $local + ' -> ' + $remote)
 
     $zipA = @($rel.assets | Where-Object { $_.name -eq 'frost-kit.zip' })[0]
@@ -113,14 +94,13 @@ function Invoke-ReleaseUpdate {
         $out = & powershell.exe @argv 2>&1
         $code = $LASTEXITCODE
         foreach ($l in @($out)) { if ("$l".Trim()) { Write-Log ('  install: ' + "$l".Trim()) } }
-        if ($code -eq 3) { Write-Log 'Vivaldi files are in use; will retry on the next run'; return 'locked' }
+        if ($code -eq 3) { Write-Log 'Vivaldi files are in use; will retry on the next run'; return }
         if ($code -ne 0) { throw ('install.ps1 -Update failed with exit code ' + $code) }
-        if ($DryRun) { Write-Log ('[dry-run] would now record version ' + $remote); return 'dryrun' }
+        if ($DryRun) { Write-Log ('[dry-run] would now record version ' + $remote); return }
         # Refresh the updater itself (this script is fully loaded already), then record the version.
-        foreach ($f in 'update.ps1', 'common.ps1', 'host.ps1') { if (-not (Test-Path -LiteralPath (Join-Path $kit $f))) { continue }; try { Copy-Item -LiteralPath (Join-Path $kit $f) -Destination (Join-Path $Home2 $f) -Force } catch { Write-Log ('Could not refresh ' + $f + ': ' + $_.Exception.Message) } }
+        foreach ($f in 'update.ps1', 'common.ps1') { try { Copy-Item -LiteralPath (Join-Path $kit $f) -Destination (Join-Path $Home2 $f) -Force } catch { Write-Log ('Could not refresh ' + $f + ': ' + $_.Exception.Message) } }
         [IO.File]::WriteAllText($vf, $remote.ToString(), (New-Object Text.UTF8Encoding($false)))
         Write-Log ('Updated to ' + $remote + ' (applies the next time Vivaldi starts)')
-        return 'updated'
     } finally {
         Remove-Item -LiteralPath $tmp -Recurse -Force -ErrorAction SilentlyContinue
     }
@@ -138,6 +118,7 @@ function Invoke-Repatch {
         $html = Read-Utf8 $t.Html
         if (-not $html.Contains($script:MarkStart)) { $need = $true }
         foreach ($p in @(@('custom.css', 'ocw-custom.css'), @('custom.js', 'ocw-custom.js'), @('wallpaper.jpg', 'ocw-wallpaper.jpg'))) {
+            if ($p[0] -eq 'wallpaper.jpg' -and -not (Test-Path -LiteralPath (Join-Path $kitCopy $p[0]))) { continue }
             $b = Join-Path $t.Ui $p[1]
             if (-not (Test-Path -LiteralPath $b) -or (Get-FileHash -LiteralPath (Join-Path $kitCopy $p[0])).Hash -ne (Get-FileHash -LiteralPath $b).Hash) { $need = $true }
         }
@@ -151,29 +132,9 @@ function Invoke-Repatch {
     }
 }
 
-if ($CheckOnly) {
-    try {
-        $i = Get-ReleaseInfo (New-Client)
-        $notes = [string]$i.Rel.body
-        if ($notes.Length -gt 600) { $notes = $notes.Substring(0, 600) }
-        Out-Json @{ ok = $true; current = $i.Local.ToString(); latest = $i.Remote.ToString(); newer = ($i.Remote -gt $i.Local); notes = $notes; url = [string]$i.Rel.html_url }
-    } catch { Out-Json @{ ok = $false; error = $_.Exception.Message } }
-    exit 0
-}
-
 try {
-    if ($Json) {
-        try {
-            $state = Invoke-ReleaseUpdate
-            $vf2 = Join-Path $Home2 'version.txt'
-            $ver = if (Test-Path -LiteralPath $vf2) { (Get-Content -LiteralPath $vf2 -Raw).Trim() } else { '' }
-            if ($state -eq 'locked') { Out-Json @{ ok = $false; state = $state; error = 'Vivaldi files are in use. Close Vivaldi and try again.' } }
-            else { Out-Json @{ ok = $true; state = $state; version = $ver } }
-        } catch { Write-Log ('Update failed: ' + $_.Exception.Message); Out-Json @{ ok = $false; error = $_.Exception.Message } }
-    } else {
-        try { [void](Invoke-ReleaseUpdate) } catch { Write-Log ('Update skipped: ' + $_.Exception.Message) }
-        try { Invoke-Repatch } catch { Write-Log ('Re-apply check failed: ' + $_.Exception.Message) }
-    }
+    try { Invoke-ReleaseUpdate } catch { Write-Log ('Update skipped: ' + $_.Exception.Message) }
+    try { Invoke-Repatch } catch { Write-Log ('Re-apply check failed: ' + $_.Exception.Message) }
 } finally {
-    if ($mutex) { $mutex.ReleaseMutex() }
+    $mutex.ReleaseMutex()
 }

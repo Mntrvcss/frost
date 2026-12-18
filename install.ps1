@@ -1,4 +1,4 @@
-<#
+﻿<#
 Frost installer for Vivaldi 8.x (Windows PowerShell 5.1, no Node needed).
 Run via Install.cmd. It sets everything up in one go and keeps itself applied after Vivaldi updates.
 
@@ -10,7 +10,7 @@ Run via Install.cmd. It sets everything up in one go and keeps itself applied af
   -NoLook              Do not install the theme and look settings
   -NoTabSwitchPref     Do not clear the Ctrl+Tab shortcuts (needed by the quick tab strip)
   -NoPerfPrefs         Do not change Local State (memory saver, background mode, secure DNS)
-  -NoUblock            Do not force-install uBlock Origin Lite (skips the administrator prompt)
+  -NoUblock            Compatibility switch; Frost does not manage extension policies
   -NoAutoReapply       Do not register the task that re-applies the look after Vivaldi updates
   -Menus               Also install the trimmed context menus (replaces Default\contextmenu.json)
   -Reapply             Only re-inject the UI files into new Vivaldi versions (used by the task)
@@ -49,18 +49,18 @@ $ErrorActionPreference = 'Stop'
 if (-not $KitHome)     { $KitHome = Join-Path $env:APPDATA 'Frost' }
 if (-not $UpdaterHome) { $UpdaterHome = Join-Path $env:LOCALAPPDATA 'Frost' }
 if (-not $UserDataDir) { $UserDataDir = Join-Path $env:LOCALAPPDATA 'Vivaldi\User Data' }
+Assert-ScriptInstall
 $files = Join-Path $PSScriptRoot 'files'
-foreach ($f in 'custom.css', 'custom.js', 'wallpaper.jpg', 'frost.ico', 'yt-clean\manifest.json') {
+foreach ($f in 'custom.css', 'custom.js', 'frost.ico', 'yt-clean\manifest.json') {
     if (-not (Test-Path -LiteralPath (Join-Path $files $f))) { throw ('Kit file missing: files\' + $f + ' (did you extract the whole zip?)') }
 }
-$UblockId  = 'ddkjiahejlhfcafbddmgiahcphecmpfh'   # uBlock Origin Lite (Chrome Web Store)
-$PolicyKey = 'HKLM:\SOFTWARE\Policies\Vivaldi\ExtensionInstallForcelist'
 $TaskName  = 'Frost - reapply after Vivaldi updates'
 $UpdaterTask = 'Frost Updater'
 
 function Install-Injection($t, [switch]$OnlyIfNeeded) {
     $ui = $t.Ui
-    $pairs = @(@('custom.css', 'ocw-custom.css'), @('custom.js', 'ocw-custom.js'), @('wallpaper.jpg', 'ocw-wallpaper.jpg'))
+    $pairs = @(@('custom.css', 'ocw-custom.css'), @('custom.js', 'ocw-custom.js'))
+    if (Test-Path -LiteralPath (Join-Path $files 'wallpaper.jpg')) { $pairs += ,@('wallpaper.jpg', 'ocw-wallpaper.jpg') }
     $src = Read-Utf8 $t.Html
     if ($OnlyIfNeeded -and $src.Contains($script:MarkStart)) {
         $same = $true
@@ -92,9 +92,35 @@ function Copy-Kit {
     if ($PSScriptRoot.TrimEnd('\') -ne $kh) {
         if ($DryRunPatch) { Write-Ok ('[dry-run] would copy the kit to ' + $KitHome); return }
         New-Item -ItemType Directory -Force -Path $KitHome | Out-Null
-        $oldExt = Join-Path $KitHome 'files\yt-clean'
-        if (Test-Path -LiteralPath $oldExt) { Remove-Item -LiteralPath $oldExt -Recurse -Force }
-        Copy-Item -Path (Join-Path $PSScriptRoot '*') -Destination $KitHome -Recurse -Force
+        $dest = Join-Path $KitHome 'files'
+        New-Item -ItemType Directory -Force -Path $dest | Out-Null
+        $active = Join-Path $dest 'yt-clean'
+        $id = [guid]::NewGuid().ToString('N')
+        $stage = Join-Path $dest ('helper-stage-' + $id)
+        $backup = Join-Path $dest ('helper-backup-' + $id)
+        $source = Join-Path $files 'yt-clean'
+        Copy-Item -LiteralPath $source -Destination $stage -Recurse -ErrorAction Stop
+        foreach ($name in 'manifest.json', 'background.js', 'enroll.js', 'brand.js', 'bridge.html',
+            'ai-pill.js', 'frost-config.js', 'frost-flags.js', 'frost-ext-16.png', 'frost-ext-32.png',
+            'frost-ext-48.png', 'frost-ext-128.png', 'gmail-dark.css', 'gmail-dark.js', 'options.css',
+            'options.html', 'options.js', 'sound.js', 'wa-glass.css', 'wa-glass.js', 'wfs-bridge.js',
+            'wfs-main.js', 'x-glass.css', 'x-glass.js', 'yt-clean.css', 'yt-polish.js') {
+            $src = Get-FileHash -LiteralPath (Join-Path $source $name) -ErrorAction Stop
+            $copy = Get-FileHash -LiteralPath (Join-Path $stage $name) -ErrorAction Stop
+            if (-not $copy.Hash -or $copy.Hash -ne $src.Hash) { throw ('Incomplete Helper: ' + $name) }
+        }
+        foreach ($dir in $PSScriptRoot, $files) {
+            $target = if ($dir -eq $files) { $dest } else { $KitHome }
+            Get-ChildItem -LiteralPath $dir -File | Copy-Item -Destination $target -Force -ErrorAction Stop
+        }
+        # Keep the previous Helper intact until the staged directory is active.
+        $replace = Test-Path -LiteralPath $active
+        if ($replace) { [IO.Directory]::Move($active, $backup) }
+        try { [IO.Directory]::Move($stage, $active) }
+        catch {
+            if ($replace) { [IO.Directory]::Move($backup, $active) }
+            throw
+        }
     }
 }
 
@@ -103,7 +129,7 @@ function Copy-Kit {
 if ($Update) {
     foreach ($t in $targets) {
         if (-not (Test-Writable $t.Ui)) { Write-Host ('Not writable: ' + $t.Ui); exit 2 }
-        foreach ($f in 'window.html', 'ocw-custom.css', 'ocw-custom.js', 'ocw-wallpaper.jpg') {
+        foreach ($f in 'window.html', 'ocw-custom.css', 'ocw-custom.js') {
             if (-not (Test-FileFree (Join-Path $t.Ui $f))) { Write-Host ('Locked: ' + (Join-Path $t.Ui $f)); exit 3 }
         }
     }
@@ -127,10 +153,6 @@ foreach ($t in $targets) { Write-Ok ($t.Version + '  ' + $t.Ui) }
 if (-not $NoElevate -and -not (Test-Admin)) {
     $why = @()
     if (@($targets | Where-Object { -not (Test-Writable $_.Ui) }).Count) { $why += 'Vivaldi lives in a protected folder (Program Files)' }
-    if (-not $NoUblock) {
-        $have = (Get-ItemProperty -Path $PolicyKey -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { "$($_.Value)" -like ($UblockId + '*') }
-        if (-not $have) { $why += 'uBlock Origin Lite is installed through a Vivaldi policy' }
-    }
     if ($why.Count) {
         Write-Warn2 ('Administrator rights are required: ' + ($why -join '; ') + '.')
         Write-Host '    Relaunching this installer as administrator (accept the Windows prompt)...'
@@ -185,25 +207,12 @@ if (-not $SkipShortcuts) {
     Write-Ok 'The taskbar may show the old icon until you unpin and re-pin Vivaldi.'
 }
 
-if (-not $NoUblock) {
-    Write-Step 'uBlock Origin Lite (installed by policy)'
-    try {
-        if (-not (Test-Path $PolicyKey)) { New-Item -Path $PolicyKey -Force | Out-Null }
-        $props = (Get-ItemProperty -Path $PolicyKey).PSObject.Properties | Where-Object { $_.Name -match '^\d+$' }
-        if ($props | Where-Object { "$($_.Value)" -like ($UblockId + '*') }) { Write-Ok 'Already set' }
-        else {
-            $slot = 1; while ($props | Where-Object { $_.Name -eq "$slot" }) { $slot++ }
-            New-ItemProperty -Path $PolicyKey -Name "$slot" -Value ($UblockId + ';https://clients2.google.com/service/update2/crx') -PropertyType String -Force | Out-Null
-            Write-Ok 'Vivaldi installs it on the next start ("Managed by your organization" appears in the menu).'
-        }
-    } catch { Write-Warn2 ('Could not set the policy: ' + $_.Exception.Message) }
-}
-
-if (-not $NoAutoReapply) {
+if ($WhatIfTask) { Write-Ok 'What if: no scheduled tasks or launchers will be changed.' }
+if (-not $NoAutoReapply -and -not $WhatIfTask) {
     Write-Step 'Keeping the look after Vivaldi updates'
     try {
-        Unregister-ScheduledTask -TaskName 'Orca Glass - reapply after Vivaldi updates' -Confirm:$false -ErrorAction SilentlyContinue  # pre-rename name
         $vbs = Join-Path $KitHome 'reapply.vbs'
+        $null = Get-ScriptTask $TaskName $vbs
         $ps1 = Join-Path $KitHome 'install.ps1'
         Write-Utf8 $vbs ('CreateObject("WScript.Shell").Run "powershell.exe -NoProfile -ExecutionPolicy Bypass -File ""' + $ps1 + '"" -Reapply", 0, False')
         $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument ('"' + $vbs + '"')
@@ -220,13 +229,14 @@ if (-not $NoAutoReapply) {
     } catch { Write-Warn2 ('Could not register the task: ' + $_.Exception.Message) }
 }
 
-if (-not $NoUpdater) {
+if (-not $NoUpdater -and -not $WhatIfTask) {
     Write-Step 'Auto-update (checks GitHub releases at sign-in and once a day)'
     try {
         if ($DryRunPatch) { Write-Ok '[dry-run] updater not installed' }
         else {
+            $null = Get-ScriptTask $UpdaterTask (Join-Path $UpdaterHome 'run-update.vbs')
             New-Item -ItemType Directory -Force -Path $UpdaterHome | Out-Null
-            foreach ($f in 'update.ps1', 'common.ps1', 'host.ps1') { if (Test-Path -LiteralPath (Join-Path $PSScriptRoot $f)) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $UpdaterHome $f) -Force } }
+            foreach ($f in 'update.ps1', 'common.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $UpdaterHome $f) -Force }
             $vf = Join-Path $PSScriptRoot 'VERSION'
             if (Test-Path -LiteralPath $vf) { Write-Utf8 (Join-Path $UpdaterHome 'version.txt') ((Read-Utf8 $vf).Trim()) }
             $vbs = Join-Path $UpdaterHome 'run-update.vbs'
@@ -236,13 +246,9 @@ if (-not $NoUpdater) {
             $triggers = @((New-ScheduledTaskTrigger -AtLogOn -User $me), (New-ScheduledTaskTrigger -Daily -At '12:00'))
             $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -StartWhenAvailable -Hidden -ExecutionTimeLimit (New-TimeSpan -Minutes 10)
             $principal = New-ScheduledTaskPrincipal -UserId $me -LogonType Interactive -RunLevel Limited
-            if ($WhatIfTask) { Write-Ok ('What if: Register-ScheduledTask "' + $UpdaterTask + '" user ' + $me + ' (limited, no admin); triggers: at logon + daily 12:00; hidden; runs wscript ' + $vbs) }
-            else { Register-ScheduledTask -TaskName $UpdaterTask -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Force | Out-Null }
-            if (-not $WhatIfTask) { Write-Ok ('Task "' + $UpdaterTask + '" registered for the current user (no administrator needed).') }
+            Register-ScheduledTask -TaskName $UpdaterTask -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Force | Out-Null
+            Write-Ok ('Task "' + $UpdaterTask + '" registered for the current user (no administrator needed).')
             Write-Ok ('Stop updates any time: Uninstall-updater.cmd')
-            # In-browser update: lets Frost Helper ask for "check" / "install" (per user, no administrator).
-            try { [void](Register-FrostNativeHost $UpdaterHome @($ext)); Write-Ok 'In-browser update enabled (native messaging host for Frost Helper).' }
-            catch { Write-Warn2 ('Could not register the in-browser update host: ' + $_.Exception.Message) }
         }
     } catch { Write-Warn2 ('Could not set up the updater: ' + $_.Exception.Message) }
 }
@@ -302,5 +308,5 @@ if ($Menus) {
 Write-Host ''
 Write-Host 'Done. Start Vivaldi from its shortcut.' -ForegroundColor Green
 Write-Host '  - A short welcome tour shows the features (replay it with Ctrl+K > Welcome tour).'
-Write-Host '  - uBlock Origin Lite and Frost Helper load by themselves.'
+Write-Host '  - Use the Frost shortcut to load Frost Helper.'
 Write-Host '  - Vivaldi updates are handled automatically.'

@@ -1,21 +1,13 @@
-// Relays WhatsApp message bubbles between the WhatsApp tab (content script)
-// and Vivaldi's UI (custom.js), which draws the floating chat head.
 const VIVALDI_UI = 'mpognobbkildjkofajifpdfhcoklimli';
 importScripts('frost-config.js');
 const frostGet = () => chrome.storage.local.get(FrostCfg.KEY).then(r => r[FrostCfg.KEY] || {}, () => ({}));
 // Volume as the tabs should apply it: no sound feature -> 100%, no boost -> capped at 100%.
 const sndEff = (level, f) => (!FrostCfg.isOn(f, 'soundEnabled') ? 1 : FrostCfg.isOn(f, 'soundBoost') ? level : Math.min(1, level));
 
-chrome.runtime.onMessage.addListener((msg, sender) => {
-  if (msg && msg.type === 'wa-bubble' && sender.tab) {
-    chrome.runtime.sendMessage(VIVALDI_UI, { ...msg, tabId: sender.tab.id, windowId: sender.tab.windowId })
-      .catch(() => { /* Vivaldi UI not listening (customization not installed) */ });
-  }
-});
-
-chrome.runtime.onMessageExternal.addListener((msg, sender) => {
-  if (sender.id !== VIVALDI_UI || !msg || msg.type !== 'wa-open' || !msg.tabId) return;
-  chrome.tabs.sendMessage(msg.tabId, msg).catch(() => {});
+// One-time cleanup of the retired WhatsApp message-bubble flags.
+chrome.runtime.onInstalled.addListener(async () => {
+  const s = await frostGet();
+  if ('waBubbles' in s || 'waMig' in s) { delete s.waBubbles; delete s.waMig; chrome.storage.local.set({ [FrostCfg.KEY]: s }).catch(() => {}); }
 });
 
 // ---- Sound: per-site volume (0-300%) and auto-mute of background tabs ----
@@ -78,6 +70,7 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
 });
 
 // When a tab starts making sound, pause (or mute, for media we cannot pause) the others.
+// Only wake for audible changes (Chromium 117+ event filters).
 chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
   if (change.audible === true) sndInject(tabId); // on demand: only tabs that actually make sound get the script
   if (change.audible !== true || Date.now() < sndSuppressUntil) return;
@@ -117,12 +110,51 @@ chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   }
 });
 
-const wfsPush = id => chrome.windows.get(id).then(w => chrome.tabs.query({ windowId: id }).then(ts => {
+// Window bounds can fire for every pixel of a drag. Send only effective
+// fullscreen transitions, with one trailing state check per window.
+const wfsWindows = new Map();
+function wfsPush(id, state, w) {
+  if (!w.state || wfsWindows.get(id) !== state) return;
   const max = wfsIsMax(w);
-  for (const t of ts) chrome.tabs.sendMessage(t.id, { type: 'wfs-max', max }).catch(() => {});
-})).catch(() => {});
-// the state can settle just after the bounds event, so look again shortly after
-chrome.windows.onBoundsChanged.addListener(w => { wfsPush(w.id); setTimeout(() => wfsPush(w.id), 400); });
+  if (max === state.max) return;
+  state.max = max;
+  const seq = ++state.seq;
+  clearTimeout(state.retry);
+  chrome.tabs.query({ windowId: id }).then(async ts => {
+    if (wfsWindows.get(id) !== state || seq !== state.seq) return;
+    const send = t => chrome.tabs.sendMessage(t.id, { type: 'wfs-max', max });
+    const failed = new Set();
+    await Promise.all(ts.map(t => send(t).catch(() => failed.add(t.id))));
+    if (!failed.size || wfsWindows.get(id) !== state || seq !== state.seq) return;
+    // A navigating tab may not have its receiver yet. Retry once, only in
+    // the original window, and never replay a superseded maximize state.
+    state.retry = setTimeout(async () => {
+      try {
+        const [latest, tabs] = await Promise.all([chrome.windows.get(id), chrome.tabs.query({ windowId: id })]);
+        if (wfsWindows.get(id) !== state || seq !== state.seq || wfsIsMax(latest) !== max) return;
+        for (const t of tabs) if (failed.has(t.id)) send(t).catch(() => {});
+      } catch { /* window closed */ }
+    }, 400);
+  }, () => { if (seq === state.seq) state.max = undefined; });
+}
+chrome.windows.onBoundsChanged.addListener(w => {
+  const id = w.id;
+  const state = wfsWindows.get(id) || { seq: 0 };
+  wfsWindows.set(id, state);
+  wfsPush(id, state, w);
+  clearTimeout(state.timer);
+  state.timer = setTimeout(() => {
+    const timer = state.timer;
+    chrome.windows.get(id).then(latest => {
+      if (timer === state.timer) wfsPush(id, state, latest);
+    }, () => {});
+  }, 400);
+});
+chrome.windows.onRemoved.addListener(id => {
+  clearTimeout(wfsWindows.get(id)?.timer);
+  clearTimeout(wfsWindows.get(id)?.retry);
+  wfsWindows.delete(id);
+});
 
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
   if (change.status === 'loading' && change.url && wfsFrames.delete(tabId)) wfsTell(tabId, tab.windowId, false);
@@ -136,3 +168,51 @@ chrome.storage.onChanged.addListener((ch, area) => {
   if (area !== 'local' || !ch[FrostCfg.KEY]) return;
   sndStore().then(s => { for (const [host, level] of Object.entries(s.sndLevels)) sndBroadcast(host, level); });
 });
+
+// ---- AI panel bridge (no AI service is contacted from here) ----
+// Selection pill -> browser UI: the UI opens the side panel and prefills the prompt (never submitted).
+chrome.runtime.onMessage.addListener((msg, sender) => {
+  if (!msg || msg.type !== 'ai-ask' || !sender.tab) return;
+  chrome.runtime.sendMessage(VIVALDI_UI, { type: 'ai-ask', mode: msg.mode, text: String(msg.text || '').slice(0, 6000), lang: msg.lang || '', url: sender.tab.url || '', title: sender.tab.title || '', tabId: sender.tab.id, windowId: sender.tab.windowId })
+    .catch(() => { /* Vivaldi UI not listening */ });
+});
+// Browser UI -> helper: current selection of a tab (palette "Explain selected text"), master switch sync.
+chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
+  if (sender.id !== VIVALDI_UI || !msg) return;
+  if (msg.type === 'ai-sel' && msg.tabId) {
+    chrome.scripting.executeScript({ target: { tabId: msg.tabId }, func: () => { const a = document.activeElement; return /^(INPUT|TEXTAREA)$/.test(a && a.tagName) ? '' : String(getSelection()).trim().slice(0, 6000); } })
+      .then(r => reply({ text: (r && r[0] && r[0].result) || '' }), () => reply({ text: '' }));
+    return true;
+  }
+  if (msg.type === 'ai-get') { frostGet().then(f => reply({ enabled: FrostCfg.isOn(f, 'aiEnabled'), pill: FrostCfg.isOn(f, 'aiPill') })); return true; }
+  if (msg.type === 'ai-set') {
+    frostGet().then(f => chrome.storage.local.set({ [FrostCfg.KEY]: { ...f, aiEnabled: !!msg.enabled } })).then(() => reply({ ok: true }), () => reply({ ok: false }));
+    return true;
+  }
+});
+chrome.storage.onChanged.addListener((ch, area) => {
+  if (area !== 'local' || !ch[FrostCfg.KEY]) return;
+  const f = ch[FrostCfg.KEY].newValue || {};
+  chrome.runtime.sendMessage(VIVALDI_UI, { type: 'ai-cfg', enabled: FrostCfg.isOn(f, 'aiEnabled') }).catch(() => {});
+});
+
+// ---- In-browser update: Frost UI -> helper -> native host (com.frost.updater, per-user, see frost-repo/host.ps1) ----
+const FROST_HOST = 'com.frost.updater';
+const frostNative = cmd => new Promise(done => {
+  try {
+    chrome.runtime.sendNativeMessage(FROST_HOST, { cmd }, r => {
+      const e = chrome.runtime.lastError;
+      if (e) {
+        const m = String(e.message || '');
+        done({ ok: false, hostMissing: /not found|forbidden|access/i.test(m), error: /not found/i.test(m) ? 'The Frost update host is not installed' : m || 'The Frost update host did not answer' });
+      } else done(r && typeof r === 'object' ? r : { ok: false, error: 'The Frost update host sent an empty reply' });
+    });
+  } catch (err) { done({ ok: false, hostMissing: true, error: String(err && err.message || err) }); }
+});
+chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
+  if (sender.id !== VIVALDI_UI || !msg) return;
+  if (msg.type === 'frost-update-check') { frostNative('check').then(reply); return true; }
+  if (msg.type === 'frost-update-install') { frostNative('install').then(reply); return true; }
+});
+
+importScripts('enroll.js');

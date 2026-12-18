@@ -1,6 +1,6 @@
-<#
+﻿<#
 Removes the Frost injection from every Vivaldi version, restores the shortcuts and the link
-handler, removes the uBlock Origin Lite policy and the reapply task.
+handler and removes the reapply task.
 Profile settings (Preferences, Local State, context menus) are left alone; restore them from the
 *.ocw-backup-<timestamp> files next to the originals if you want the old values back.
 #>
@@ -20,12 +20,15 @@ $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot 'common.ps1')
 
 if (-not $UpdaterHome) { $UpdaterHome = Join-Path $env:LOCALAPPDATA 'Frost' }
+Assert-ScriptInstall
+function Remove-ScriptTask([string]$Name, [string]$Launcher) {
+    if ($WhatIfTask) { Write-Ok ('What if: check and remove script task ' + $Name); return }
+    $task = Get-ScriptTask $Name $Launcher
+    if ($task) { Unregister-ScheduledTask -InputObject $task -Confirm:$false -ErrorAction Stop }
+}
 function Remove-Updater {
-    Write-Step 'Removing the auto-updater'
-    if ($WhatIfTask) { Write-Ok 'What if: remove the native messaging host registration' } else { Unregister-FrostNativeHost $UpdaterHome }
-    if ($WhatIfTask) { Write-Ok 'What if: Unregister-ScheduledTask "Frost Updater"' } else { Unregister-ScheduledTask -TaskName 'Frost Updater' -Confirm:$false -ErrorAction SilentlyContinue }
-    if ((Split-Path -Leaf $UpdaterHome) -eq 'Frost' -and (Test-Path -LiteralPath $UpdaterHome)) { Remove-Item -LiteralPath $UpdaterHome -Recurse -Force -ErrorAction SilentlyContinue -WhatIf:$WhatIfTask }
-    Write-Ok 'Done: no more automatic updates (the look itself stays installed)'
+    Write-Step 'Stopping script updates; keeping installer files'
+    Remove-ScriptTask 'Frost Updater' (Join-Path $UpdaterHome 'run-update.vbs')
 }
 if ($UpdaterOnly) { Remove-Updater; exit 0 }
 
@@ -35,9 +38,8 @@ if (-not $targets.Count) { Write-Host 'No Vivaldi installation found.' -Foregrou
 foreach ($t in $targets) { Write-Ok ($t.Version + '  ' + $t.Ui) }
 
 if (-not $NoElevate -and -not (Test-Admin)) {
-    $pol = (Get-ItemProperty -Path 'HKLM:\SOFTWARE\Policies\Vivaldi\ExtensionInstallForcelist' -ErrorAction SilentlyContinue).PSObject.Properties | Where-Object { "$($_.Value)" -like 'ddkjiahejlhfcafbddmgiahcphecmpfh*' }
-    if (@($targets | Where-Object { -not (Test-Writable $_.Ui) }).Count -or ($pol -and -not $KeepUblock)) {
-        Write-Warn2 'Administrator rights are required (Program Files install or uBlock policy); relaunching elevated...'
+    if (@($targets | Where-Object { -not (Test-Writable $_.Ui) }).Count) {
+        Write-Warn2 'Administrator rights are required (Program Files install); relaunching elevated...'
         Invoke-Elevated $PSCommandPath $PSBoundParameters
         exit 0
     }
@@ -75,16 +77,8 @@ foreach ($k in Get-ChildItem -Path 'HKCU:\Software\Classes' -ErrorAction Silentl
 
 Remove-Updater
 Write-Step 'Removing the reapply task'
-foreach ($n in 'Frost - reapply after Vivaldi updates', 'Orca Glass - reapply after Vivaldi updates') { Unregister-ScheduledTask -TaskName $n -Confirm:$false -ErrorAction SilentlyContinue }
+Remove-ScriptTask 'Frost - reapply after Vivaldi updates' (Join-Path $env:APPDATA 'Frost\reapply.vbs')
 Write-Ok 'Done'
 
-if (-not $KeepUblock -and (Test-Admin)) {
-    Write-Step 'Removing the uBlock Origin Lite policy'
-    $pk = 'HKLM:\SOFTWARE\Policies\Vivaldi\ExtensionInstallForcelist'
-    if (Test-Path $pk) {
-        foreach ($p in (Get-ItemProperty -Path $pk).PSObject.Properties | Where-Object { "$($_.Value)" -like 'ddkjiahejlhfcafbddmgiahcphecmpfh*' }) { Remove-ItemProperty -Path $pk -Name $p.Name }
-    }
-    Write-Ok 'Done (Vivaldi removes the extension on its next start)'
-}
 Write-Host ''
 Write-Host 'Done. Restart Vivaldi. Settings backups (*.ocw-backup-*) are kept; the kit copy in %APPDATA%\Frost can be deleted by hand.' -ForegroundColor Green

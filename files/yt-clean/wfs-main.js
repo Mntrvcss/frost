@@ -24,7 +24,10 @@
   document.addEventListener('ocw-wfs-i', e => {
     try { const m = JSON.parse(e.detail); if (m && m.t === 'max') winMax = !!m.max; } catch { /* ignore */ }
   });
-  toBridge({ t: 'hello' });
+  // Ask the isolated bridge for the window state only once this frame sees real input (or a fullscreen request),
+  // not on every page load.
+  let helloSent = false;
+  const hello = () => { if (!helloSent) { helloSent = true; toBridge({ t: 'hello' }); } };
 
   // Frost Helper switches: html[data-frost-off="..."], published by frost-flags.js (absent = on).
   const frostOff = k => (document.documentElement.getAttribute('data-frost-off') || '').split(' ').includes(k);
@@ -34,7 +37,7 @@
   };
 
   // Shift at request time: remember the modifier of the most recent trusted input.
-  const noteShift = e => { if (e.isTrusted) { lastShift = !!e.shiftKey; lastShiftAt = Date.now(); } };
+  const noteShift = e => { if (e.isTrusted) { lastShift = !!e.shiftKey; lastShiftAt = Date.now(); hello(); } };
   for (const t of ['pointerdown', 'mousedown', 'mouseup', 'click', 'keydown', 'keyup']) window.addEventListener(t, noteShift, true);
   const shiftNow = () => lastShift && Date.now() - lastShiftAt < 1500;
 
@@ -160,6 +163,7 @@
 
   const request = nativeLike(function requestFullscreen() {
     const el = this;
+    hello();
     if (frostOff('wfsEnabled') || isMax() || shiftNow() || realActive() || !(el instanceof Element)) return origReq.apply(el, arguments);
     if (!el.isConnected) return Promise.reject(new TypeError('Element is not connected'));
     enter(el, true);

@@ -8,19 +8,16 @@
 </head>
 <body>
 <main>
-  <h1>Frost Helper <span>options</span></h1>
-  <section class="card">
-    <header class="top">
-      <img src="frost-ext-48.png" alt="" width="32" height="32">
-      <div class="top-t"><b>Frost Helper</b><small>Turn each part on or off. Changes apply right away.</small></div>
-      <label class="all"><span>Everything</span><button type="button" class="sw" role="switch" id="everything" aria-label="Everything"><i></i></button></label>
-    </header>
-    <div id="groups"></div>
-  </section>
-  <ul class="notes">
-    <li>Each site has a master switch; the rows under it fine-tune. Turning a site off greys its rows.</li>
-    <li>Changes apply live on open tabs (no reload) where possible. &ldquo;Everything&rdquo; pauses all of Frost Helper.</li>
-  </ul>
+  <header class="top">
+    <h1><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 2v20M3.34 7l17.32 10M3.34 17l17.32-10"/></svg>Frost Helper</h1>
+    <p>Changes apply to open tabs where supported.</p>
+  </header>
+  <h2 class="gen">General</h2>
+  <label class="all row">
+    <span class="rt"><b>Everything</b><small id="pause-help">Pause all features without losing your choices.</small></span>
+    <button type="button" class="sw" role="switch" id="everything" aria-label="Everything" aria-describedby="pause-help"><i></i></button>
+  </label>
+  <div id="groups"></div>
 </main>
 <script src="frost-config.js"></script>
 <script src="options.js"></script>

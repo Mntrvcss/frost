@@ -1,4 +1,4 @@
-# Shared helpers for install.ps1 / uninstall.ps1 (Windows PowerShell 5.1, no external dependencies).
+﻿# Shared helpers for install.ps1 / uninstall.ps1 (Windows PowerShell 5.1, no external dependencies).
 $script:MarkStart = '<!-- ocw:start -->'
 $script:MarkEnd   = '<!-- ocw:end -->'
 $script:Tags = $script:MarkStart + '<link rel="stylesheet" href="ocw-custom.css" /><script src="ocw-custom.js"></script>' + $script:MarkEnd
@@ -76,17 +76,23 @@ function Read-Utf8([string]$Path)  { [IO.File]::ReadAllText($Path, (New-Object T
 function Write-Utf8([string]$Path, [string]$Text) { [IO.File]::WriteAllText($Path, $Text, (New-Object Text.UTF8Encoding($false))) }
 
 function Get-VivaldiShortcuts {
+    # Never change shared links or redirect another user's elevated session.
+    if (Test-Admin) { Write-Warn2 'Skipping shortcuts while elevated.'; return }
+    $programs = [Environment]::GetFolderPath('Programs')
     $dirs = @(
-        (Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs'),
-        (Join-Path $env:ProgramData 'Microsoft\Windows\Start Menu\Programs'),
-        (Join-Path $env:APPDATA 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'),
-        [Environment]::GetFolderPath('Desktop'),
-        [Environment]::GetFolderPath('CommonDesktopDirectory')
+        $programs,
+        (Join-Path $programs 'Vivaldi'),
+        (Join-Path ([Environment]::GetFolderPath('ApplicationData')) 'Microsoft\Internet Explorer\Quick Launch\User Pinned\TaskBar'),
+        [Environment]::GetFolderPath('DesktopDirectory')
     )
     $sh = New-Object -ComObject WScript.Shell
     foreach ($d in $dirs) {
         if (-not $d -or -not (Test-Path -LiteralPath $d)) { continue }
-        foreach ($f in Get-ChildItem -LiteralPath $d -Filter '*.lnk' -Recurse -ErrorAction SilentlyContinue) {
+        $dir = Get-Item -LiteralPath $d
+        while ($dir -and -not ($dir.Attributes -band [IO.FileAttributes]::ReparsePoint)) { $dir = $dir.Parent }
+        if ($dir) { continue }
+        foreach ($f in Get-ChildItem -LiteralPath $d -Filter '*.lnk' -File -ErrorAction SilentlyContinue) {
+            if ($f.Attributes -band [IO.FileAttributes]::ReparsePoint) { continue }
             try {
                 $l = $sh.CreateShortcut($f.FullName)
                 if ($l.TargetPath -match '(?i)\\vivaldi\.exe$') { [pscustomobject]@{ Path = $f.FullName; Link = $l; Target = $l.TargetPath } }
@@ -211,37 +217,24 @@ function Unregister-FrostUninstall {
     if (Test-Path -LiteralPath $k) { Remove-Item -LiteralPath $k -Recurse -Force -ErrorAction SilentlyContinue }
 }
 
-# ---- In-browser update: native messaging host for Frost Helper (per user, no administrator) ----
-$script:NativeHostName = 'com.frost.updater'
-$script:NativeHostKeys = @('HKCU:\Software\Vivaldi\NativeMessagingHosts', 'HKCU:\Software\Google\Chrome\NativeMessagingHosts')
-
-# Extension ID of an unpacked extension: Chromium hashes the absolute path (UTF-16LE), SHA-256, first 16 bytes, a-p.
-function Get-FrostExtensionId([string]$Path) {
-    $full = [IO.Path]::GetFullPath($Path).TrimEnd('\')
-    $h = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::Unicode.GetBytes($full))
-    $sb = New-Object Text.StringBuilder
-    foreach ($b in $h[0..15]) { [void]$sb.Append([char](97 + ($b -shr 4))).Append([char](97 + ($b -band 15))) }
-    $sb.ToString()
-}
-
-# Writes the launcher + manifest next to host.ps1 (in $HostHome) and points Vivaldi at it.
-# $ExtPaths: folders Frost Helper is loaded from (its IDs go into allowed_origins).
-function Register-FrostNativeHost([string]$HostHome, [string[]]$ExtPaths) {
-    if (-not (Test-Path -LiteralPath (Join-Path $HostHome 'host.ps1'))) { throw 'host.ps1 is missing in ' + $HostHome }
-    $cmd = Join-Path $HostHome 'frost-host.cmd'
-    [IO.File]::WriteAllText($cmd, "@echo off`r`npowershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"%~dp0host.ps1`"`r`n", (New-Object Text.ASCIIEncoding))
-    $origins = @($ExtPaths | Where-Object { $_ } | ForEach-Object { 'chrome-extension://' + (Get-FrostExtensionId $_) + '/' } | Select-Object -Unique)
-    if (-not $origins.Count) { throw 'No extension folder given' }
-    $manifest = [ordered]@{ name = $script:NativeHostName; description = 'Frost updater (checks and installs Frost releases)'; path = $cmd; type = 'stdio'; allowed_origins = $origins }
-    $mf = Join-Path $HostHome ($script:NativeHostName + '.json')
-    Write-Utf8 $mf (($manifest | ConvertTo-Json -Compress))
-    foreach ($k in $script:NativeHostKeys) {
-        $key = Join-Path $k $script:NativeHostName
-        New-Item -Path $key -Force | Out-Null
-        Set-ItemProperty -Path $key -Name '(default)' -Value $mf
+# Native setup shares task names and installation paths with the script kit.
+function Assert-ScriptInstall {
+    $homeDir = Join-Path $env:LOCALAPPDATA 'Frost'
+    foreach ($name in 'Frost.exe', 'native') {
+        if (Test-Path -LiteralPath (Join-Path $homeDir $name)) {
+            throw 'Native Frost installation detected. Use FrostSetup.exe or Windows Installed apps instead.'
+        }
     }
-    $mf
 }
-function Unregister-FrostNativeHost([string]$HostHome) {
-    foreach ($k in $script:NativeHostKeys) { Remove-Item -LiteralPath (Join-Path $k $script:NativeHostName) -Recurse -Force -ErrorAction SilentlyContinue }
+
+function Get-ScriptTask([string]$Name, [string]$Launcher) {
+    $task = Get-ScheduledTask -TaskPath '\' -ErrorAction Stop | Where-Object { $_.TaskName -eq $Name }
+    if (-not $task) { return }
+    $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
+    if ($task.Principal.UserId -notin @($identity.Name, $identity.User.Value) -or
+        @($task.Actions).Count -ne 1 -or $task.Actions[0].Execute -ne 'wscript.exe' -or
+        $task.Actions[0].Arguments -ne ('"' + $Launcher + '"')) {
+        throw ('Leaving unrecognized task unchanged: ' + $Name)
+    }
+    return $task
 }

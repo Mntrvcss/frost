@@ -1,12 +1,29 @@
 {
   "manifest_version": 3,
+  "incognito": "not_allowed",
   "name": "Frost Helper",
-  "version": "1.10.0",
+  "version": "1.16.1",
   "description": "Frost: page polish, sound mixer and windowed fullscreen",
   "content_scripts": [
     {
       "matches": [
         "<all_urls>"
+      ],
+      "js": [
+        "frost-config.js",
+        "frost-flags.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/embed/*",
+        "https://www.youtube-nocookie.com/embed/*",
+        "https://player.vimeo.com/*",
+        "https://player.twitch.tv/*",
+        "https://embed.twitch.tv/*",
+        "https://www.dailymotion.com/embed/*",
+        "https://geo.dailymotion.com/*"
       ],
       "js": [
         "frost-config.js",
@@ -42,12 +59,14 @@
     },
     {
       "matches": [
-        "https://web.whatsapp.com/*"
+        "https://mail.google.com/*"
+      ],
+      "css": [
+        "gmail-dark.css"
       ],
       "js": [
-        "wa-notify.js"
+        "gmail-dark.js"
       ],
-      "world": "MAIN",
       "run_at": "document_start"
     },
     {
@@ -70,6 +89,22 @@
         "wfs-main.js"
       ],
       "world": "MAIN",
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/embed/*",
+        "https://www.youtube-nocookie.com/embed/*",
+        "https://player.vimeo.com/*",
+        "https://player.twitch.tv/*",
+        "https://embed.twitch.tv/*",
+        "https://www.dailymotion.com/embed/*",
+        "https://geo.dailymotion.com/*"
+      ],
+      "js": [
+        "wfs-main.js"
+      ],
+      "world": "MAIN",
       "run_at": "document_start",
       "all_frames": true,
       "match_about_blank": true
@@ -81,9 +116,33 @@
       "js": [
         "wfs-bridge.js"
       ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/embed/*",
+        "https://www.youtube-nocookie.com/embed/*",
+        "https://player.vimeo.com/*",
+        "https://player.twitch.tv/*",
+        "https://embed.twitch.tv/*",
+        "https://www.dailymotion.com/embed/*",
+        "https://geo.dailymotion.com/*"
+      ],
+      "js": [
+        "wfs-bridge.js"
+      ],
       "run_at": "document_start",
       "all_frames": true,
       "match_about_blank": true
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "ai-pill.js"
+      ],
+      "run_at": "document_idle"
     }
   ],
   "background": {
@@ -92,7 +151,8 @@
   "permissions": [
     "storage",
     "tabs",
-    "scripting"
+    "scripting",
+    "nativeMessaging"
   ],
   "host_permissions": [
     "<all_urls>"

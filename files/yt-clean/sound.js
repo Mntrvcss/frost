@@ -7,7 +7,26 @@
   let level = 1;
   let ctx = null;
   const routed = new WeakMap(); // media element -> GainNode
+  const tracked = new WeakSet();
   const media = new Set();
+  const release = new FinalizationRegistry(ref => media.delete(ref));
+  function track(el) {
+    if (tracked.has(el)) return;
+    tracked.add(el);
+    const ref = new WeakRef(el);
+    media.add(ref);
+    release.register(el, ref);
+  }
+  // Include detached audio players without keeping obsolete page players alive.
+  function liveMedia() {
+    const live = new Set(document.querySelectorAll('video, audio'));
+    for (const ref of media) {
+      const el = ref.deref();
+      if (el) live.add(el);
+      else media.delete(ref);
+    }
+    return live;
+  }
   let paused = [];
 
   // Web Audio taints cross-origin media without CORS (it would play silence), so only
@@ -35,7 +54,7 @@
   }
 
   function apply(el) {
-    media.add(el);
+    track(el);
     // Web Audio only for boost (>100%): it changes how the page's sound reaches the OS, which
     // breaks app audio capture (Discord/OBS window share) for that tab until it reloads.
     const gain = routed.get(el) || (level > 1 ? route(el) : null);
@@ -45,10 +64,7 @@
     if (!el.dataset.ocwVol) el.dataset.ocwVol = String(el.volume);
     el.volume = Math.min(1, Number(el.dataset.ocwVol) * Math.min(1, level));
   }
-  const applyAll = () => {
-    document.querySelectorAll('video, audio').forEach(apply);
-    media.forEach(el => { if (!el.isConnected && el.paused) media.delete(el); else apply(el); });
-  };
+  const applyAll = () => liveMedia().forEach(apply);
 
   // `play` does not bubble but does pass through the capture phase.
   document.addEventListener('play', e => { if (e.target instanceof HTMLMediaElement) apply(e.target); }, true);
@@ -57,8 +73,9 @@
     if (!msg || typeof msg.type !== 'string') return;
     if (msg.type === 'snd-level') { level = msg.level; applyAll(); }
     if (msg.type === 'snd-pause') {
-      const playing = [...document.querySelectorAll('video, audio'), ...media].filter(el => !el.paused && !el.muted);
-      paused = [...new Set(playing)];
+      const playing = [...liveMedia()].filter(el => !el.paused && !el.muted);
+      if (!playing.length) return;
+      paused = [...new Set([...paused, ...playing])];
       paused.forEach(el => el.pause());
       // Only frames that paused something answer, so the iframe that holds the player wins.
       if (paused.length) reply({ paused: paused.length });
