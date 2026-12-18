@@ -2,6 +2,23 @@
 // Only that focused extension page can request a native parent HWND.
 const bridgeUrl = chrome.runtime.getURL('bridge.html');
 let pendingBrand, brandTimer;
+// The first-run intro flies into the Home search. A bridge tab over Home mid-flight made it restart and chopped
+// its sound, so branding waits until the intro reports it is done. The hold expires by itself (and does not
+// survive a service-worker restart), so a lost message can only delay branding, never block it.
+let introUntil = 0, introTimer;
+chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
+  if (sender.id !== VIVALDI_UI || msg?.type !== 'frost-intro') return;
+  clearTimeout(introTimer);
+  if (msg.playing) {
+    introUntil = Date.now() + 30000;
+    introTimer = setTimeout(scheduleBrand, 30000);
+    if (pendingBrand) { pendingBrand.cancelled = pendingBrand.reschedule = true; pendingBrand.finish?.(); }
+  } else {
+    introUntil = 0;
+    scheduleBrand();
+  }
+  reply(true);
+});
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (sender.url !== bridgeUrl || sender.frameId !== 0 || !sender.tab) return;
@@ -28,7 +45,7 @@ async function brandEnabled() {
 }
 
 async function brandFocused() {
-  if (pendingBrand || !await brandEnabled()) return;
+  if (pendingBrand || introUntil > Date.now() || !await brandEnabled()) return;
   const win = await chrome.windows.getLastFocused();
   if (win.type !== 'normal' || !win.focused || win.incognito !== false) return;
   const key = 'brand:' + win.id;
@@ -37,7 +54,7 @@ async function brandFocused() {
   const [tab] = await chrome.tabs.query({ windowId: win.id, active: true });
   if (!tab || tab.incognito !== false || tab.url === bridgeUrl || tab.pendingUrl === bridgeUrl) return;
   const current = await chrome.windows.get(win.id);
-  if (!current.focused || !await brandEnabled() || pendingBrand) return;
+  if (!current.focused || introUntil > Date.now() || !await brandEnabled() || pendingBrand) return;
   const job = pendingBrand = { windowId: win.id, openerTabId: tab.id };
   let deadline;
   try {

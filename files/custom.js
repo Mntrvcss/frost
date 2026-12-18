@@ -6997,7 +6997,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.7';
+    const FROST_VERSION = '1.0.8';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
@@ -9220,6 +9220,16 @@
     const animations = [];
     let timer, frame, guard, ended = false, waiting = false, flying = false, svg, replays = 0, landed = false;
     const sound = reduce ? null : introSound();
+    // Ask Frost Helper to hold its branding bridge tab, which would cover Home mid-flight, until the intro is done.
+    const tellHelper = playing => {
+      try {
+        chrome.management.getAll(list => {
+          const helper = (list || []).find(x => x.enabled && x.name === 'Frost Helper');
+          if (helper) chrome.runtime.sendMessage(helper.id, { type: 'frost-intro', playing })?.catch?.(() => {});
+        });
+      } catch { /* no management API: branding just runs as before */ }
+    };
+    tellHelper(true);
     const anim = (node, frames, options) => {
       const animation = node.animate(frames, { easing: 'cubic-bezier(.2,0,0,1)', fill: 'both', ...options });
       animations.push(animation);
@@ -9251,6 +9261,7 @@
       if (ended) return;
       ended = true;
       if (landed) sound?.release(); else sound?.stop();
+      tellHelper(false);
       clearTimeout(timer);
       clearTimeout(guard);
       cancelAnimationFrame(frame);
