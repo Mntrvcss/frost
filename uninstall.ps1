@@ -22,6 +22,7 @@ $ErrorActionPreference = 'Stop'
 if (-not $UpdaterHome) { $UpdaterHome = Join-Path $env:LOCALAPPDATA 'Frost' }
 function Remove-Updater {
     Write-Step 'Removing the auto-updater'
+    if ($WhatIfTask) { Write-Ok 'What if: remove the native messaging host registration' } else { Unregister-FrostNativeHost $UpdaterHome }
     if ($WhatIfTask) { Write-Ok 'What if: Unregister-ScheduledTask "Frost Updater"' } else { Unregister-ScheduledTask -TaskName 'Frost Updater' -Confirm:$false -ErrorAction SilentlyContinue }
     if ((Split-Path -Leaf $UpdaterHome) -eq 'Frost' -and (Test-Path -LiteralPath $UpdaterHome)) { Remove-Item -LiteralPath $UpdaterHome -Recurse -Force -ErrorAction SilentlyContinue -WhatIf:$WhatIfTask }
     Write-Ok 'Done: no more automatic updates (the look itself stays installed)'

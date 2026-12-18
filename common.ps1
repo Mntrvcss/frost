@@ -210,3 +210,38 @@ function Unregister-FrostUninstall {
     $k = Get-FrostUninstallKey
     if (Test-Path -LiteralPath $k) { Remove-Item -LiteralPath $k -Recurse -Force -ErrorAction SilentlyContinue }
 }
+
+# ---- In-browser update: native messaging host for Frost Helper (per user, no administrator) ----
+$script:NativeHostName = 'com.frost.updater'
+$script:NativeHostKeys = @('HKCU:\Software\Vivaldi\NativeMessagingHosts', 'HKCU:\Software\Google\Chrome\NativeMessagingHosts')
+
+# Extension ID of an unpacked extension: Chromium hashes the absolute path (UTF-16LE), SHA-256, first 16 bytes, a-p.
+function Get-FrostExtensionId([string]$Path) {
+    $full = [IO.Path]::GetFullPath($Path).TrimEnd('\')
+    $h = [Security.Cryptography.SHA256]::Create().ComputeHash([Text.Encoding]::Unicode.GetBytes($full))
+    $sb = New-Object Text.StringBuilder
+    foreach ($b in $h[0..15]) { [void]$sb.Append([char](97 + ($b -shr 4))).Append([char](97 + ($b -band 15))) }
+    $sb.ToString()
+}
+
+# Writes the launcher + manifest next to host.ps1 (in $HostHome) and points Vivaldi at it.
+# $ExtPaths: folders Frost Helper is loaded from (its IDs go into allowed_origins).
+function Register-FrostNativeHost([string]$HostHome, [string[]]$ExtPaths) {
+    if (-not (Test-Path -LiteralPath (Join-Path $HostHome 'host.ps1'))) { throw 'host.ps1 is missing in ' + $HostHome }
+    $cmd = Join-Path $HostHome 'frost-host.cmd'
+    [IO.File]::WriteAllText($cmd, "@echo off`r`npowershell.exe -NoProfile -NonInteractive -ExecutionPolicy Bypass -File `"%~dp0host.ps1`"`r`n", (New-Object Text.ASCIIEncoding))
+    $origins = @($ExtPaths | Where-Object { $_ } | ForEach-Object { 'chrome-extension://' + (Get-FrostExtensionId $_) + '/' } | Select-Object -Unique)
+    if (-not $origins.Count) { throw 'No extension folder given' }
+    $manifest = [ordered]@{ name = $script:NativeHostName; description = 'Frost updater (checks and installs Frost releases)'; path = $cmd; type = 'stdio'; allowed_origins = $origins }
+    $mf = Join-Path $HostHome ($script:NativeHostName + '.json')
+    Write-Utf8 $mf (($manifest | ConvertTo-Json -Compress))
+    foreach ($k in $script:NativeHostKeys) {
+        $key = Join-Path $k $script:NativeHostName
+        New-Item -Path $key -Force | Out-Null
+        Set-ItemProperty -Path $key -Name '(default)' -Value $mf
+    }
+    $mf
+}
+function Unregister-FrostNativeHost([string]$HostHome) {
+    foreach ($k in $script:NativeHostKeys) { Remove-Item -LiteralPath (Join-Path $k $script:NativeHostName) -Recurse -Force -ErrorAction SilentlyContinue }
+}

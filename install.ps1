@@ -226,7 +226,7 @@ if (-not $NoUpdater) {
         if ($DryRunPatch) { Write-Ok '[dry-run] updater not installed' }
         else {
             New-Item -ItemType Directory -Force -Path $UpdaterHome | Out-Null
-            foreach ($f in 'update.ps1', 'common.ps1') { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $UpdaterHome $f) -Force }
+            foreach ($f in 'update.ps1', 'common.ps1', 'host.ps1') { if (Test-Path -LiteralPath (Join-Path $PSScriptRoot $f)) { Copy-Item -LiteralPath (Join-Path $PSScriptRoot $f) -Destination (Join-Path $UpdaterHome $f) -Force } }
             $vf = Join-Path $PSScriptRoot 'VERSION'
             if (Test-Path -LiteralPath $vf) { Write-Utf8 (Join-Path $UpdaterHome 'version.txt') ((Read-Utf8 $vf).Trim()) }
             $vbs = Join-Path $UpdaterHome 'run-update.vbs'
@@ -240,6 +240,9 @@ if (-not $NoUpdater) {
             else { Register-ScheduledTask -TaskName $UpdaterTask -Action $action -Trigger $triggers -Settings $settings -Principal $principal -Force | Out-Null }
             if (-not $WhatIfTask) { Write-Ok ('Task "' + $UpdaterTask + '" registered for the current user (no administrator needed).') }
             Write-Ok ('Stop updates any time: Uninstall-updater.cmd')
+            # In-browser update: lets Frost Helper ask for "check" / "install" (per user, no administrator).
+            try { [void](Register-FrostNativeHost $UpdaterHome @($ext)); Write-Ok 'In-browser update enabled (native messaging host for Frost Helper).' }
+            catch { Write-Warn2 ('Could not register the in-browser update host: ' + $_.Exception.Message) }
         }
     } catch { Write-Warn2 ('Could not set up the updater: ' + $_.Exception.Message) }
 }
