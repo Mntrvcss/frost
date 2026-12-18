@@ -6997,7 +6997,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.8';
+    const FROST_VERSION = '1.0.9';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
@@ -9195,7 +9195,7 @@
       return '<path pathLength="1" d="M0 0L' + x + ' ' + y + '"/><circle cx="' + x + '" cy="' + y + '" r="0.9"/>';
     }).join('');
     const word = 'Frost'.split('').map(c => '<span>' + c + '</span>').join('');
-    const el = h('div', 'ocw-intro' + (reduce ? ' ocw-intro-still' : ''),
+    const el = h('div', 'ocw-intro' + (reduce ? ' ocw-intro-still' : ' ocw-intro-hold'),
       '<div class="ocw-intro-glow" aria-hidden="true"><i class="g1"></i><i class="g2"></i><i class="g3"></i><i class="band"></i></div>' +
       '<div class="ocw-intro-stage">' +
         '<svg class="ocw-intro-mark" viewBox="-10 -10 20 20" aria-hidden="true">' + spokes + '</svg>' +
@@ -9208,8 +9208,6 @@
     el.setAttribute('aria-modal', 'true');
     el.setAttribute('aria-label', 'Welcome to Frost');
     document.body.appendChild(el);
-    // The startup mark from patch.mjs sits on top of everything; the intro owns the screen now.
-    document.querySelector('.ocw-boot')?.remove();
     const mark = el.querySelector('.ocw-intro-mark');
     const skip = el.querySelector('.ocw-intro-skip');
     const veil = el.querySelector('.ocw-intro-glow');
@@ -9437,9 +9435,25 @@
     el.addEventListener('pointerdown', e => { e.preventDefault(); leave(true); });
     skip.addEventListener('click', () => leave(true));
     skip.focus({ preventScroll: true });
-    guard = setTimeout(done, 18000);
-    if (reduce) timer = setTimeout(() => leave(false), 1400);
-    else draw().catch(done);
+    // The startup mark from patch.mjs sits on top of everything; once it goes, the intro owns the screen.
+    const own = () => { document.querySelector('.ocw-boot')?.remove(); el.classList.remove('ocw-intro-hold'); guard = setTimeout(done, 18000); };
+    // The first launch after an install is the busiest the browser ever gets: profile creation, extension installs,
+    // filter lists, the antivirus scanning fresh files. Played into that, the animation stutters and the sound
+    // breaks up. Keep the startup mark up until frames run smooth for a moment (at most 5 s); the sound decodes
+    // and the audio device opens in the meantime.
+    const settle = () => new Promise(res => {
+      const start = performance.now();
+      let last = start, calmSince = start;
+      const tick = now => {
+        if (now - last > 34) calmSince = now;
+        last = now;
+        if (ended || now - calmSince >= 450 || now - start >= 5000) return res();
+        requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    });
+    if (reduce) { own(); timer = setTimeout(() => leave(false), 1400); }
+    else settle().then(() => { if (ended) return; own(); draw().catch(done); });
     return done;
   }
 

@@ -5338,6 +5338,8 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   --ease: cubic-bezier(.2,0,0,1); --font: "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif;
   position: fixed; inset: 0; z-index: 2147483600; overflow: hidden; color: #eef0f5; user-select: none; contain: strict;
   & .ocw-intro-glow { position: absolute; inset: 0; background: #0d0e14; overflow: hidden; pointer-events: none; }
+  /* Waiting for a calm first launch: the same dark first frame, nothing animating yet. */
+  &.ocw-intro-hold { & .ocw-intro-stage, & .ocw-intro-field { visibility: hidden; } & .ocw-intro-glow i { animation-play-state: paused; } }
   & .ocw-intro-glow i { position: absolute; left: 50%; top: 50%; border-radius: 50%; opacity: 0; }
   & .ocw-intro-mark { display: block; width: 112px; height: 112px; overflow: visible; }
   & .ocw-intro-mark path { fill: none; stroke: currentColor; stroke-width: 1.25; stroke-linecap: round; stroke-dasharray: 1 1; }
