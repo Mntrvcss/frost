@@ -6997,12 +6997,12 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.2';
+    const FROST_VERSION = '1.0.3';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5v13M2.4 4.75l11.2 6.5M2.4 11.25l11.2-6.5M6.2 2.7 8 4.2l1.8-1.5M6.2 13.3 8 11.8l1.8 1.5"/></svg>';
     const added = [];
     // ---- In-browser updates ----
-    // Frost Helper relays "check" / "install" to the per-user native host (frost-repo/host.ps1), which runs the
+    // Frost Helper relays "check" / "install" to the native host (Frost.exe in native-messaging mode), which runs the
     // verified updater. Without helper or host, a read-only GitHub check still works and "Update now" opens RELEASES.
     const UPD_API = 'https://api.github.com/repos/Mntrvcss/frost/releases/latest';
     const UPD_SEEN = 'ocw-upd-dismissed', UPD_LAST = 'ocw-upd-last';
@@ -9305,6 +9305,8 @@
       frame = requestAnimationFrame(check);
       await last;
       if (ended || svg !== lens) return;
+      // Landed: stop watching Home, or the layout settling after the flight class goes would replay the intro.
+      cancelAnimationFrame(frame);
       document.body.classList.remove('ocw-intro-flight');
       mark.style.visibility = 'hidden';
       timer = setTimeout(done, 520);

@@ -196,7 +196,7 @@ chrome.storage.onChanged.addListener((ch, area) => {
   chrome.runtime.sendMessage(VIVALDI_UI, { type: 'ai-cfg', enabled: FrostCfg.isOn(f, 'aiEnabled') }).catch(() => {});
 });
 
-// ---- In-browser update: Frost UI -> helper -> native host (com.frost.updater, per-user, see frost-repo/host.ps1) ----
+// ---- In-browser update: Frost UI -> helper -> native host (com.frost.updater, Frost.exe in native-messaging mode) ----
 const FROST_HOST = 'com.frost.updater';
 const frostNative = cmd => new Promise(done => {
   try {
