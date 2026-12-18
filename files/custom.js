@@ -6997,9 +6997,10 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.3';
+    const FROST_VERSION = '1.0.4';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
-    const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M8 1.5v13M2.4 4.75l11.2 6.5M2.4 11.25l11.2-6.5M6.2 2.7 8 4.2l1.8-1.5M6.2 13.3 8 11.8l1.8 1.5"/></svg>';
+    // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
+    const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
     const added = [];
     // ---- In-browser updates ----
     // Frost Helper relays "check" / "install" to the native host (Frost.exe in native-messaging mode), which runs the
@@ -9136,6 +9137,84 @@
     disposers.push(() => { document.removeEventListener('keydown', xpKey, true); xpEvents.forEach(ev => ev.removeListener(xpOnChange)); xpEl.remove(); delete window.__ocwExt; });
   }
 
+  // Intro sound "Crystal" (preview option A, verify/intro-sound/make.mjs) built from Web Audio nodes: the audio thread
+  // renders it, so the intro never stalls, and every voice decays to silence on its own. Cues follow the animation:
+  // bloom with the spokes, flight with the unfold.
+  function introSound() {
+    let ctx, master, wet;
+    try {
+      ctx = new AudioContext();
+      master = ctx.createGain();
+      master.gain.value = 0.32; // quiet: a first-run flourish, not an alert
+      master.connect(ctx.destination);
+      // Small generated room: two seconds of decaying noise.
+      const len = Math.round(ctx.sampleRate * 2), ir = ctx.createBuffer(2, len, ctx.sampleRate);
+      for (let c = 0; c < 2; c++) { const d = ir.getChannelData(c); for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 3); }
+      const conv = ctx.createConvolver(); conv.buffer = ir;
+      wet = ctx.createGain(); wet.gain.value = 0.35;
+      wet.connect(conv); conv.connect(master);
+    } catch { return null; }
+    const out = node => { node.connect(master); node.connect(wet); };
+    const now = () => ctx.currentTime + 0.02;
+    // Bell: inharmonic partials, each fading on its own exponential curve.
+    const bell = (at, f, amp, decay) => {
+      for (const [r, a] of [[1, 1], [2.76, 0.35], [5.4, 0.16], [8.93, 0.07]]) {
+        const o = ctx.createOscillator(), g = ctx.createGain(), end = at + decay * 5 / r;
+        o.frequency.value = f * r;
+        g.gain.setValueAtTime(0, at);
+        g.gain.linearRampToValueAtTime(a * amp, at + 0.004);
+        g.gain.setTargetAtTime(0, at + 0.004, decay / r);
+        o.connect(g); out(g); o.start(at); o.stop(end);
+      }
+    };
+    const pad = (at, freqs, amp, attack, dur) => {
+      const g = ctx.createGain();
+      g.gain.setValueAtTime(0, at);
+      g.gain.linearRampToValueAtTime(amp, at + attack);
+      g.gain.setValueAtTime(amp, at + dur);
+      g.gain.setTargetAtTime(0, at + dur, 0.9);
+      out(g);
+      for (const f of freqs) for (const [m, a] of [[1, 1], [1.003, 0.5]]) {
+        const o = ctx.createOscillator(), og = ctx.createGain();
+        o.frequency.value = f * m; og.gain.value = a / freqs.length;
+        o.connect(og); og.connect(g); o.start(at); o.stop(at + dur + 6);
+      }
+    };
+    const whoosh = (at, dur, f0, f1, amp) => {
+      const n = Math.round(ctx.sampleRate * dur), b = ctx.createBuffer(1, n, ctx.sampleRate), d = b.getChannelData(0);
+      for (let i = 0; i < n; i++) d[i] = Math.random() * 2 - 1;
+      const src = ctx.createBufferSource(), bp = ctx.createBiquadFilter(), g = ctx.createGain();
+      src.buffer = b; bp.type = 'bandpass'; bp.Q.value = 1.2;
+      bp.frequency.setValueAtTime(f0, at); bp.frequency.exponentialRampToValueAtTime(f1, at + dur);
+      // sin² swell, as in the preview
+      g.gain.setValueCurveAtTime(Float32Array.from({ length: 64 }, (_, i) => amp * Math.sin(Math.PI * i / 63) ** 2), at, dur);
+      src.connect(bp); bp.connect(g); out(g); src.start(at); src.stop(at + dur);
+    };
+    let flown = false;
+    const close = ms => setTimeout(() => ctx.close().catch(() => {}), ms);
+    return {
+      bloom() {
+        const t = now();
+        [[0.25, 1318.5], [0.34, 1975.5], [0.46, 2637]].forEach(([d, f]) => bell(t + d, f, 0.28, 1.4));
+        pad(t, [659.3, 987.8], 0.08, 1.1, 2.2);
+        let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+        for (let i = 0; i < 9; i++) bell(t + 0.8 + rnd() * 1.4, 2400 + rnd() * 2800, 0.06 * (0.4 + rnd() * 0.6), 0.25);
+      },
+      // Once per intro: a replayed flight (helper bridge over Home) stays silent.
+      flight() {
+        if (flown) return;
+        flown = true;
+        const t = now();
+        whoosh(t + 0.25, 1.5, 500, 3800, 0.55);
+        bell(t + 2.75, 2637, 0.3, 0.9); bell(t + 2.79, 3951, 0.12, 0.6);
+      },
+      // Skip or an early end: a short fade, never a cut.
+      stop() { try { master.gain.setTargetAtTime(0, ctx.currentTime, 0.12); } catch { /* closed */ } close(900); },
+      // Natural end: the voices and the room tail die out by themselves before the context goes.
+      release() { close(6000); },
+    };
+  }
+
   // Fusion: bloom once, then unfold the same seam into the active Home search.
   function playIntro(resolve) {
     const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
@@ -9167,7 +9246,8 @@
     const title = el.querySelector('.ocw-intro-word');
     const field = el.querySelector('.ocw-intro-field');
     const animations = [];
-    let timer, frame, guard, ended = false, waiting = false, flying = false, svg, replays = 0;
+    let timer, frame, guard, ended = false, waiting = false, flying = false, svg, replays = 0, landed = false;
+    const sound = reduce ? null : introSound();
     const anim = (node, frames, options) => {
       const animation = node.animate(frames, { easing: 'cubic-bezier(.2,0,0,1)', fill: 'both', ...options });
       animations.push(animation);
@@ -9198,6 +9278,7 @@
     const done = () => {
       if (ended) return;
       ended = true;
+      if (landed) sound?.release(); else sound?.stop();
       clearTimeout(timer);
       clearTimeout(guard);
       cancelAnimationFrame(frame);
@@ -9207,6 +9288,7 @@
       resolve();
     };
     async function draw() {
+      sound?.bloom();
       const L = measure();
       field.style.top = L.top + 'px';
       anim(FX.mark, [{ transform: 'rotate(-30deg) scale(.86)' }, { transform: 'none' }], { duration: 1800 });
@@ -9231,6 +9313,7 @@
       svg = search.firstElementChild;
       const lens = svg;
       document.body.classList.add('ocw-intro-flight');
+      sound?.flight();
       el.classList.add('ocw-intro-out');
       const T = 3600;
       // One keyframe track per element over the whole exit: stops are [ms, props, easing-to-next].
@@ -9307,6 +9390,7 @@
       if (ended || svg !== lens) return;
       // Landed: stop watching Home, or the layout settling after the flight class goes would replay the intro.
       cancelAnimationFrame(frame);
+      landed = true;
       document.body.classList.remove('ocw-intro-flight');
       mark.style.visibility = 'hidden';
       timer = setTimeout(done, 520);
