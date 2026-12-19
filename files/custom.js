@@ -6514,7 +6514,7 @@
     };
     const ORDER = ['claude', 'chatgpt', 'gemini'];
     const urls = {}; // test override: provider -> url
-    let st = { provider: 'claude', width: 420, wide: false, off: false, incognito: true, pageContext: true };
+    let st = { provider: null, width: 420, wide: false, off: false, incognito: true, pageContext: true };
     const inco = () => st.incognito !== false, wantCtx = () => st.pageContext !== false;
     let ready = false;
     const persist = () => { try { chrome.storage.local.set({ [KEY]: st }); } catch { /* storage unavailable */ } };
@@ -7152,7 +7152,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.10';
+    const FROST_VERSION = '1.0.11';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
