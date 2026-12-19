@@ -201,5 +201,87 @@ html:not([data-frost-off~="waGlass"]) {
   -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
   backdrop-filter: blur(24px) saturate(140%) !important;
 }
+
+/* Icon rail as a compact dock (Figma 379:1117 C): one pill that hugs its icons, centered on the side, with the
+   footer icons (wallpaper, media, profile) right under the main ones behind a short divider. */
+#app .two > header {
+  height: auto !important; max-height: calc(100% - var(--wag-gap) * 2) !important;
+  align-self: center !important; margin-top: auto !important; margin-bottom: auto !important;
+  border-radius: 999px !important; padding: 14px 0 8px !important;
+  background: rgb(20 23 43 / 0.85) !important;
+  overflow: visible !important; /* unread badges poke out of the pill */
 }
-html[data-frost-off~="waGlass"] .wag-btn, html[data-frost-off~="waGlass"] .wag-pop { display: none !important; }
+#app .two > header > div { height: auto !important; }
+[data-testid="navbar-primary-section"] { flex: none !important; height: auto !important; }
+[data-testid="navbar-footer-section"] {
+  margin-top: 6px !important; padding-top: 8px !important; position: relative;
+}
+[data-testid="navbar-footer-section"]::before {
+  content: ""; position: absolute; top: 0; left: 50%; width: 24px; height: 1px; transform: translateX(-50%);
+  background: rgb(255 255 255 / 0.12);
+}
+/* Every icon on the dock's center line, and one divider only (before the footer group). */
+#app .two > header [data-testid^="navbar-"] > div { align-items: center !important; }
+#app .two > header hr { display: none !important; }
+
+/* WhatsApp now renders the intro and its drawers (profile, settings) inside one absolute overlay with no z-index,
+   so each drawer interleaves with the chat list by its own z-index. A backdrop-filter on that overlay makes it a
+   stacking context and traps the profile drawer under the list: keep it flat. */
+#app .two > div:has(> [data-testid="drawer-left"]) {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
+}
+
+/* Settings ("You" drawer), Figma 141 B: a glass card over the wallpaper, the profile as the hero, and the
+   sections as small glass groups (You: profile, account, privacy / App: chats, notifications, shortcuts /
+   Support: help, log out). Rows are matched by WhatsApp's own data-testids. */
+[data-testid="me-tab-drawer"] {
+  background: rgb(18 20 38 / 0.9) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--wag-line) !important; border-radius: 20px !important; box-sizing: border-box !important;
+  height: calc(100% - var(--wag-gap) * 2) !important; margin: var(--wag-gap) 0 var(--wag-gap) var(--wag-gap) !important;
+  overflow: hidden !important;
+}
+[data-testid="me-tab-drawer"] :is(header, div, button) { background-color: transparent !important; }
+[data-testid="me-tab-drawer"] div:has(> div > input[role="textbox"]) { background-color: rgb(255 255 255 / 0.08) !important; }
+[data-testid="me-tab-drawer"] [data-testid="me_tab_about_bubble"],
+[data-testid="me-tab-drawer"] [data-testid="me_tab_about_bubble"] ~ div { background-color: rgb(255 255 255 / 0.08) !important; }
+[data-testid="me-tab-drawer"] [role="listbox"] > div:first-child > div > div:last-child { background-color: rgb(255 255 255 / 0.05) !important; }
+[data-testid="me-tab-drawer"] button[data-testid] { background-color: rgb(255 255 255 / 0.05) !important; border-radius: 0 !important; overflow: hidden; }
+[data-testid="me-tab-drawer"] button:is([data-testid="li-profile"], [data-testid="li-chats"], [data-testid="li-help"]) { border-radius: 16px 16px 0 0 !important; margin-top: 10px !important; }
+[data-testid="me-tab-drawer"] button:is([data-testid="settings-drawer-item-privacy"], [data-testid="li-keyboard-shortcuts"], [data-testid="li-logout"]) { border-radius: 0 0 16px 16px !important; }
+[data-testid="me-tab-drawer"] button[data-testid^="li-history-sync"] { border-radius: 16px !important; }
+[data-testid="me-tab-drawer"] button[data-testid="li-history-sync-paused"] { background-color: rgb(255 184 77 / 0.1) !important; box-shadow: inset 0 0 0 1px rgb(255 184 77 / 0.25); }
+[data-testid="me-tab-drawer"] button[data-testid]:hover { background-color: rgb(255 255 255 / 0.09) !important; }
+[data-testid="me-tab-drawer"] button[data-testid] [data-testid="cell-frame-container"] > div > div:first-child > div {
+  width: 36px !important; height: 36px !important; border-radius: 12px; display: grid !important; place-items: center;
+  background-color: rgb(255 255 255 / 0.06) !important;
+}
+[data-testid="me-tab-drawer"] [data-testid="li-profile"] [data-testid="cell-frame-container"] > div > div:first-child > div { background-color: rgb(124 140 255 / 0.18) !important; color: #9aa6ff; }
+[data-testid="me-tab-drawer"] [data-testid="settings-drawer-item-privacy"] [data-testid="cell-frame-container"] > div > div:first-child > div { background-color: rgb(43 212 125 / 0.18) !important; color: #4fe39a; }
+[data-testid="me-tab-drawer"] [data-testid="li-chats"] [data-testid="cell-frame-container"] > div > div:first-child > div { background-color: rgb(79 179 255 / 0.18) !important; color: #74c3ff; }
+[data-testid="me-tab-drawer"] [data-testid="li-notifications"] [data-testid="cell-frame-container"] > div > div:first-child > div { background-color: rgb(255 184 77 / 0.18) !important; color: #ffc46e; }
+[data-testid="me-tab-drawer"] [data-testid="li-logout"] [data-testid="cell-frame-container"] > div > div:first-child > div { background-color: rgb(255 92 122 / 0.18) !important; }
+[data-testid="me-tab-drawer"] [data-testid="li-logout"] + div { display: none !important; }
+
+/* Narrow (split view): one pane at a time, like the phone app. The chat list with its rail, or the open chat
+   across the whole width with a back button (wa-glass.js) that closes it. */
+@media (max-width: 760px) {
+  /* WhatsApp pins the shell to a 748px minimum and lets it overflow; one pane fits any width. */
+  #app .two { min-width: 0 !important; width: 100% !important; }
+  #app .two:has(#main) > header,
+  #app .two:has(#main) > div:has(#side),
+  #app .two:not(:has(#main)) > div:has([data-testid="intro-panel"]) { display: none !important; }
+  #app .two:has(#main) > div:has(#main) { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; margin-left: var(--wag-gap) !important; }
+  #app .two:not(:has(#main)) > div:has(#side) { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; margin-right: var(--wag-gap) !important; }
+}
+.wag-back { display: none; }
+@media (max-width: 760px) {
+  .wag-back {
+    flex: none; width: 36px; height: 36px; margin: 0 2px 0 6px; display: grid; place-items: center; align-self: center;
+    border: 0; border-radius: 999px; background: transparent; color: rgb(255 255 255 / 0.8); cursor: pointer;
+  }
+  .wag-back:hover { background: rgb(255 255 255 / 0.08); color: #fff; }
+}
+}
+html[data-frost-off~="waGlass"] .wag-btn, html[data-frost-off~="waGlass"] .wag-pop, html[data-frost-off~="waGlass"] .wag-back { display: none !important; }

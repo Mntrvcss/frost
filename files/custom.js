@@ -1507,10 +1507,21 @@
         }
         activate.append(h('span', 'ocw-rail-icon'), h('span'));
         bindTabSleep(activate, t.id);
-        row.append(activate, railAction('ocw-host-mute', 'Mute tab', toggleRailAudio));
+        // Close from the list: the X, or a middle click anywhere on the row (like on a tab).
+        const closeRow = () => {
+          row.remove();
+          chrome.tabs.remove(t.id, () => void chrome.runtime.lastError);
+          if (list.children.length < 2) closePop();
+        };
+        const close = railAction('ocw-host-close', 'Close tab', e => { e.stopPropagation(); closeRow(); });
+        close.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
+        row.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
+        row.addEventListener('auxclick', e => { if (e.button === 1) { e.preventDefault(); closeRow(); } });
+        row.append(activate, railAction('ocw-host-mute', 'Mute tab', toggleRailAudio), close);
       }
       old.delete(t.id);
-      const [show, mute] = row.children;
+      const [show, mute, close] = row.children;
+      close.setAttribute('aria-label', 'Close tab: ' + name);
       show.querySelector('small')?.remove();
       show.title = show.lastChild.textContent = name;
       show.setAttribute('aria-label', t.discarded ? 'Asleep: ' + name : name);
@@ -2841,8 +2852,13 @@
   // Pointer capture keeps all drag state in this window. Never export tab IDs or URLs.
   let splitDrag = null;
   const shield = h('div', 'ocw-split-shield');
-  const preview = h('div', 'ocw-split-preview');
-  shield.append(preview);
+  // Both drop halves are visible from the start of the drag; the one under the cursor is "hot".
+  const halves = ['left', 'right'].map(side => {
+    const el = h('div', 'ocw-split-half');
+    el.dataset.side = side;
+    return el;
+  });
+  shield.append(...halves);
   const ghost = h('div', 'ocw-split-ghost');
   ghost.setAttribute('aria-hidden', 'true');
   function endTabDrag() {
@@ -2857,8 +2873,7 @@
     shield.remove();
     ghost.remove();
     ghost.replaceChildren();
-    delete preview.dataset.side;
-    preview.removeAttribute('style');
+    for (const el of halves) { delete el.dataset.hot; el.removeAttribute('style'); el.replaceChildren(); }
     if (target.hasPointerCapture(pointer)) target.releasePointerCapture(pointer);
     scheduleRailDismiss();
   }
@@ -2922,7 +2937,20 @@
             const height = r.bottom - r.top;
             if (r.right - left >= 240 && height >= 100) {
               Object.assign(shield.style, { left: left + 'px', top: r.top + 'px', width: (r.right - left) + 'px', height: height + 'px' });
-              preview.innerHTML = '<span>' + AI.split + '<b></b></span>';
+              const w = r.right - left;
+              halves.forEach((el, i) => {
+                const side = i ? 'right' : 'left';
+                el.innerHTML = '<span>' + AI.split + '<b></b></span>';
+                el.querySelector('b').textContent = (tile ? 'Replace ' : 'Split ') + side;
+                if (tile) {
+                  const rect = targets[i].rect, l = Math.max(rect.left, left);
+                  el.style.left = l - left + 8 + 'px';
+                  el.style.width = Math.max(0, rect.right - l - 16) + 'px';
+                } else {
+                  el.style.left = i ? 'calc(50% + 4px)' : '8px';
+                  el.style.width = 'calc(50% - 12px)';
+                }
+              });
               document.body.append(shield);
               state.bounds = { left, right: r.right };
               if (tile) state.targets = targets;
@@ -2941,25 +2969,14 @@
       let side, half;
       if (hit === shield && state.targets) {
         const i = state.targets.findIndex(({ rect }) => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom);
-        if (i >= 0) {
-          const { tab, rect } = state.targets[i];
-          half = tab;
-          side = i ? 'right' : 'left';
-          if (preview.dataset.side !== side) {
-            const left = Math.max(rect.left, state.bounds.left);
-            preview.style.left = left - state.bounds.left + 8 + 'px';
-            preview.style.width = Math.max(0, rect.right - left - 16) + 'px';
-          }
-        }
+        if (i >= 0) { half = state.targets[i].tab; side = i ? 'right' : 'left'; }
       } else if (hit === shield && state.bounds && !tile) {
-        const { left, right } = state.bounds;
-        const ratio = (x - left) / (right - left);
-        side = ratio <= .25 ? 'left' : ratio >= .75 ? 'right' : null;
+        // No dead zone: the pointer is always over one of the two halves.
+        side = x < (state.bounds.left + state.bounds.right) / 2 ? 'left' : 'right';
       }
-      if (side && preview.dataset.side !== side) {
-        preview.dataset.side = side;
-        preview.querySelector('b').textContent = (half ? 'Replace ' : 'Split ') + side;
-      } else if (!side) delete preview.dataset.side;
+      for (const el of halves) {
+        if (side && el.dataset.side === side) el.dataset.hot = ''; else delete el.dataset.hot;
+      }
       if (ev.type !== 'pointerup') return;
       stop();
       if (side) requestPair(active, source, half ? 'replace' : side, half);
@@ -3816,6 +3833,15 @@
   const syncChoices = () => document.querySelectorAll('.ocw-layout-page button:is([data-layout],[data-scheme])').forEach(b => {
     b.setAttribute('aria-pressed', String(b.dataset.layout === appearance.layout || b.dataset.scheme === appearance.scheme));
   });
+  // Web pages follow Frost's scheme, not Windows': sites such as WhatsApp pick their theme from prefers-color-scheme,
+  // and left on "auto" a light Windows gave them light text under Frost's dark glass. 1 = light, 2 = dark.
+  const syncPageScheme = scheme => {
+    const prefs = window.vivaldi?.prefs, path = 'vivaldi.PreferredColorScheme', want = scheme === 'light' ? 1 : 2;
+    if (!prefs?.get || !prefs.set) return;
+    Promise.resolve(prefs.get(path)).then(cur => {
+      if (!appearanceDisposed && cur?.value !== want) prefs.set({ path, value: want });
+    }).catch(() => {});
+  };
   let initializedLayout = false;
   function applyAppearance(value) {
     if (appearanceDisposed) return;
@@ -3832,6 +3858,7 @@
     }
     initializedLayout = true;
     appearance = { layout, scheme: value?.scheme === 'light' ? 'light' : 'dark' };
+    syncPageScheme(appearance.scheme);
     layoutRoot.dataset.ocwLayout = layout;
     layoutRoot.dataset.ocwScheme = appearance.scheme;
     if (changed) {
@@ -4660,8 +4687,9 @@
       splitExit.remove();
       return;
     }
-    splitExit.style.left = Math.round((a.right + b.left) / 2) + 'px';
-    splitExit.style.top = Math.round(Math.max(a.top, b.top) + 4) + 'px';
+    // Inside the right card, inset like the card padding, so it never straddles the gutter or a scrollbar.
+    splitExit.style.left = Math.round(b.left + 8) + 'px';
+    splitExit.style.top = Math.round(Math.max(a.top, b.top) + 8) + 'px';
     if (!splitExit.isConnected) document.body.append(splitExit);
   }
   const splitResize = new ResizeObserver(positionSplitExit);
@@ -5227,10 +5255,23 @@
     select.addEventListener('change', save);
     box.addEventListener('change', save);
   }
+  // Private windows read Vivaldi's own private engines (Startpage by default), so with Frost on Google a private
+  // window searched elsewhere. Point the private defaults at Google too; "Keep Vivaldi" leaves them alone.
+  const PRIVATE_TYPES = ['defaultPrivate', 'defaultSearchFieldPrivate', 'defaultSpeeddialsPrivate'];
+  async function syncPrivateEngine() {
+    if (!libraryAllowed || !useGoogle() || !vivaldi.searchEngines?.setDefault) return;
+    try {
+      const e = await templateUrls();
+      const google = e.templateUrls?.find(x => x.name === 'Google' || /^(\{google:baseURL\}|https:\/\/www\.google\.)/.test(x.url || ''));
+      if (!google) return;
+      for (const type of PRIVATE_TYPES) if (e[type] !== google.guid) await vivaldi.searchEngines.setDefault(type, google.guid);
+    } catch { /* engine API unavailable: private windows keep their own engine */ }
+  }
   function updateSearch(value) {
     if (appearanceDisposed) return;
     const revision = ++searchRevision;
     searchPref = value || SEARCH_DEFAULT;
+    syncPrivateEngine();
     hideSuggestions();
     document.querySelectorAll('.ocw-set-searchpage').forEach(syncSearchControls);
     engineName().then(name => { if (revision === searchRevision) qsEngine = name; });
@@ -6118,7 +6159,68 @@
     document.removeEventListener('wheel', onNumPointer, true);
   });
 
-  // Browser permission prompts stay entirely native, including origin, actions and warnings.
+  // Browser permission prompts keep their native actions, device lists and warnings; only the
+  // sentence is restated as a question title plus a site line. The native h1 stays as the
+  // accessible name (CSS hides it visually), and unknown sentences are left untouched.
+  {
+    const PERM_COPY = [
+      [/would like to show notifications\.$/, 'Allow notifications?', 'wants to send you notifications'],
+      [/would like to access your location\.$/, 'Share your location?', 'wants to know where you are'],
+      [/would like to use your microphone and camera\.$/, 'Use your microphone and camera?', 'wants to use your microphone and camera'],
+      [/would like to use your microphone\.$/, 'Use your microphone?', 'wants to use your microphone'],
+      [/would like to use your camera\.$/, 'Use your camera?', 'wants to use your camera'],
+      [/would like to access your clipboard\.$/, 'Access your clipboard?', 'wants to see what you copy'],
+      [/would like to use motion sensors\.$/, 'Use motion sensors?', 'wants to use your device motion sensors'],
+      [/would like to use idle detection\.$/, 'Detect when you are idle?', 'wants to know when you are away'],
+      [/would like to use JavaScript\.$/, 'Run JavaScript?', 'wants to run JavaScript'],
+      [/would like to access other services on this device\.$/, 'Reach services on this device?', 'wants to connect to other services on this device'],
+      [/would like to use MIDI devices, including SYSEX access\.$/, 'Use MIDI devices?', 'wants full control of your MIDI devices'],
+      [/would like to use MIDI devices\.$/, 'Use MIDI devices?', 'wants to use your MIDI devices'],
+      [/would like to allow the download of multiple files\.$/, 'Allow multiple downloads?', 'wants to download several files'],
+      [/would like to access USB devices\.$/, 'Access USB devices?', 'wants to use your USB devices'],
+      [/would like to access serial devices\.$/, 'Access serial devices?', 'wants to use your serial devices'],
+      [/would like to access HID devices\.$/, 'Access HID devices?', 'wants to use your HID devices'],
+      [/would like to access Bluetooth devices\.$/, 'Access Bluetooth devices?', 'wants to use your Bluetooth devices'],
+    ];
+    const siteOf = raw => {
+      try { const u = new URL(raw); return (u.host || raw).replace(/^www\./, ''); } catch { return String(raw).replace(/^[a-z]+:\/\//i, '').replace(/^www\./, '').replace(/\/$/, ''); }
+    };
+    const permCopy = text => {
+      let m = /^Website “([^”]*)” (would like .*)$/.exec(text);
+      if (m) {
+        for (const [re, title, sub] of PERM_COPY) if (re.test(m[2])) return [title, `${siteOf(m[1])} ${sub}`];
+        return null;
+      }
+      if ((m = /^Allow “([^”]*)” to keep the screen awake\?$/.exec(text))) return ['Keep the screen awake?', `${siteOf(m[1])} wants to keep your screen on`];
+      if ((m = /^Allow “([^”]*)” to open all “([^”]*)” links\?$/.exec(text))) return [`Open ${m[2]} links?`, `${siteOf(m[1])} wants to open all ${m[2]} links`];
+      if ((m = /^Allow “([^”]*)” to access cookies and site data on “([^”]*)”\?$/.exec(text))) return ['Allow cookies and site data?', `${siteOf(m[1])} wants to use them on ${siteOf(m[2])}`];
+      return null;
+    };
+    const restyle = () => {
+      for (const pop of document.querySelectorAll('.addressfield-popup-container.permission-popup')) {
+        const head = pop.querySelector('.addressfield-popup-header');
+        const h1 = head && head.querySelector('h1');
+        if (!h1) continue;
+        const text = h1.textContent.trim();
+        const old = head.querySelector('.fn-perm-copy');
+        if (old && old.dataset.src === text) continue; // Already restated; stay idempotent.
+        old?.remove();
+        const copy = permCopy(text);
+        if (!copy) continue; // Unknown sentence: the native text stays visible.
+        const box = document.createElement('div');
+        box.className = 'fn-perm-copy';
+        box.dataset.src = text;
+        box.setAttribute('aria-hidden', 'true');
+        const t = document.createElement('div'); t.className = 'fn-perm-title'; t.textContent = copy[0];
+        const s = document.createElement('div'); s.className = 'fn-perm-sub'; s.textContent = copy[1];
+        box.append(t, s);
+        h1.before(box);
+      }
+    };
+    uiWatch(restyle);
+    restyle();
+    disposers.push(() => document.querySelectorAll('.fn-perm-copy').forEach(e => e.remove()));
+  }
 
   // ---- Seamless frame (Figma 5C): the window takes the page background ----
   // Samples the top rows of the visible page and paints the frame with that
@@ -6330,11 +6432,38 @@
   // ---- A8 windowed fullscreen: hide the bar while a page of the active tab fills the window ----
   {
     const wfsTabs = new Set();
+    // Split view: a page's fullscreen stays inside its tile. Frost Helper treats tiled tabs as "not maximized", so
+    // windowed fullscreen fills the tile instead of the screen, and the bar stays for the other half.
+    let tiled = new Set(), tiledKey = '', tiledTimer = 0, helperId = null;
+    const tellTiled = ids => {
+      const send = id => chrome.runtime.sendMessage(id, { type: 'frost-tiled', windowId, tabs: ids })?.catch?.(() => {});
+      if (helperId) return send(helperId);
+      try {
+        chrome.management.getAll(list => {
+          const helper = (list || []).find(x => x.enabled && x.name === 'Frost Helper');
+          if (helper) { helperId = helper.id; send(helper.id); }
+        });
+      } catch { /* no management API: fullscreen keeps its window-wide behavior */ }
+    };
+    const syncTiled = () => {
+      clearTimeout(tiledTimer);
+      tiledTimer = setTimeout(() => {
+        if (windowId == null) return;
+        chrome.tabs.query({ windowId }, ts => {
+          if (chrome.runtime.lastError || !ts) return;
+          const ids = ts.filter(t => tilingOf(t)).map(t => t.id).sort((a, b) => a - b);
+          const key = ids.join(',');
+          if (key === tiledKey) return;
+          tiledKey = key; tiled = new Set(ids);
+          tellTiled(ids); wfsApply();
+        });
+      }, 150);
+    };
     const wfsApply = () => {
       if (!wfsTabs.size) { document.documentElement.classList.toggle('ocw-wfs', false); return; }
       chrome.tabs.query({ active: true, windowId }, ts => {
         if (chrome.runtime.lastError) return;
-        document.documentElement.classList.toggle('ocw-wfs', !!ts && ts.length > 0 && wfsTabs.has(ts[0].id));
+        document.documentElement.classList.toggle('ocw-wfs', !!ts && ts.length > 0 && wfsTabs.has(ts[0].id) && !tiled.has(ts[0].id));
       });
     };
     const wfsOnExternal = msg => {
@@ -6346,7 +6475,18 @@
     chrome.runtime.onMessageExternal.addListener(wfsOnExternal);
     chrome.tabs.onActivated.addListener(wfsApply);
     chrome.tabs.onRemoved.addListener(wfsOnRemoved);
+    const tiledOnUpdated = (id, change) => { if ('vivExtData' in change) syncTiled(); };
+    chrome.tabs.onUpdated.addListener(tiledOnUpdated);
+    chrome.tabs.onRemoved.addListener(syncTiled);
+    chrome.tabs.onAttached.addListener(syncTiled);
+    chrome.tabs.onDetached.addListener(syncTiled);
+    setTimeout(syncTiled, 1500);
     disposers.push(() => {
+      clearTimeout(tiledTimer);
+      chrome.tabs.onUpdated.removeListener(tiledOnUpdated);
+      chrome.tabs.onRemoved.removeListener(syncTiled);
+      chrome.tabs.onAttached.removeListener(syncTiled);
+      chrome.tabs.onDetached.removeListener(syncTiled);
       chrome.runtime.onMessageExternal.removeListener(wfsOnExternal);
       chrome.tabs.onActivated.removeListener(wfsApply);
       chrome.tabs.onRemoved.removeListener(wfsOnRemoved);
@@ -6793,11 +6933,23 @@
       notify();
     }
     powerListeners.push(hidden => { if (hidden && !isOpen()) restPanel(); });
+    // The panel belongs to the page it was opened on: switching tabs, or that tab moving to another page (hash
+    // changes aside), closes it so its "About this page" context never describes a page you have left.
+    let openedOn = null;
+    const pageKey = u => { try { const x = new URL(u); x.hash = ''; return x.href; } catch { return String(u || ''); } };
+    const onTabActivated = info => { if (isOpen() && openedOn && info.windowId === windowId && info.tabId !== openedOn.id) close(); };
+    const onTabUpdated = (tabId, change) => { if (isOpen() && openedOn && tabId === openedOn.id && change.url && pageKey(change.url) !== openedOn.key) close(); };
+    chrome.tabs.onActivated.addListener(onTabActivated);
+    chrome.tabs.onUpdated.addListener(onTabUpdated);
     function open(focus = true) {
       if (disposed || st.off) return;
       clearTimeout(restTimer);
       el.classList.remove('ocw-ai-resting');
       el.classList.add('ocw-ai-open');
+      chrome.tabs.query({ active: true, windowId }, tabs => {
+        const t = !chrome.runtime.lastError && tabs && tabs[0];
+        if (isOpen()) openedOn = t ? { id: t.id, key: pageKey(t.url || t.pendingUrl) } : null;
+      });
       if (st.provider) { setStat(st.provider, PROV[st.provider].host, ''); ensureView(st.provider); }
       layout();
       notify();
@@ -6807,6 +6959,7 @@
     function close() {
       cancelAiWork();
       ctxP = null;
+      openedOn = null;
       el.classList.remove('ocw-ai-open');
       layout();
       clearTimeout(restTimer);
@@ -6982,6 +7135,8 @@
     layout();
     disposers.push(() => {
       disposed = true; clearTimeout(restTimer); cancelAiWork(); finishDrag?.(); rootCls.remove('ocw-ai-floating');
+      chrome.tabs.onActivated.removeListener(onTabActivated);
+      chrome.tabs.onUpdated.removeListener(onTabUpdated);
       chrome.runtime.onMessageExternal.removeListener(onExternal);
       document.removeEventListener('keydown', onKey, true);
       window.removeEventListener('resize', layout);
@@ -6997,7 +7152,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.9';
+    const FROST_VERSION = '1.0.10';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
@@ -10219,6 +10374,68 @@
       usEd.remove();
       delete window.__ocwSites;
     });
+  }
+
+  // ---- Default browser prompt: a centered Frost card in place of Vivaldi's SuggestDefault strip ----
+  // The native form stays mounted (hidden) and every card action drives its own controls, so Vivaldi's logic and
+  // the "Check on Startup" pref run unchanged. If any native control is missing the strip stays visible.
+  {
+    let dfl = null;
+    const dflMark = '<svg viewBox="0 0 52 52" width="48" height="48" aria-hidden="true"><g fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" transform="translate(26 26)"><path d="M0-18v36M-15.6-9l31.2 18M-15.6 9l31.2-18"/></g></svg>';
+    const dflDrop = restore => {
+      if (!dfl) return;
+      const { card, prev, onKey } = dfl;
+      dfl = null;
+      document.removeEventListener('keydown', onKey, true);
+      card.remove();
+      document.documentElement.classList.remove('ocw-dfl-on');
+      if (restore && prev?.isConnected) { try { prev.focus({ preventScroll: true }); } catch { /* ignore */ } }
+    };
+    const dflShow = (form, nativeSubmit, nativeBox, nativeClose) => {
+      const card = h('div', 'ocw-dfl',
+        '<div class="ocw-dfl-card" role="dialog" aria-modal="true" aria-labelledby="ocw-dfl-title" aria-describedby="ocw-dfl-sub">' +
+        '<span class="ocw-dfl-mark">' + dflMark + '</span>' +
+        '<h2 id="ocw-dfl-title">Make Frost your default?</h2>' +
+        '<p id="ocw-dfl-sub">Links from other apps will open here, with your tabs and workspaces.</p>' +
+        '<button type="button" class="ocw-dfl-pri">Make default</button>' +
+        '<div class="ocw-dfl-links"><button type="button" class="ocw-dfl-later">Not now</button><button type="button" class="ocw-dfl-never">Don\u2019t ask again</button></div></div>');
+      const pri = card.querySelector('.ocw-dfl-pri'), later = card.querySelector('.ocw-dfl-later'), never = card.querySelector('.ocw-dfl-never');
+      const end = () => dflDrop(true);
+      pri.addEventListener('click', () => {
+        nativeSubmit.click();
+        // The native handler closes the strip itself; close it explicitly only if it is still mounted.
+        setTimeout(() => { if (form.isConnected) nativeClose.click(); }, 0);
+        end();
+      });
+      later.addEventListener('click', () => { nativeClose.click(); end(); });
+      never.addEventListener('click', () => {
+        // A real click lets React write the pref; untick only when it is currently on.
+        if (nativeBox.checked) nativeBox.click();
+        nativeClose.click();
+        end();
+      });
+      const onKey = e => {
+        if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); later.click(); return; }
+        if (e.key !== 'Tab') return;
+        const order = [pri, later, never], i = order.indexOf(document.activeElement);
+        e.preventDefault();
+        order[(i + (e.shiftKey ? order.length - 1 : 1)) % order.length].focus();
+      };
+      dfl = { form, card, prev: document.activeElement, onKey };
+      document.addEventListener('keydown', onKey, true);
+      document.body.appendChild(card);
+      document.documentElement.classList.add('ocw-dfl-on');
+      pri.focus({ preventScroll: true });
+    };
+    uiWatch(() => {
+      const form = document.querySelector('form.SuggestDefault');
+      if (!form) { if (dfl) dflDrop(false); return; }
+      if (dfl?.form === form) return;
+      if (dfl) dflDrop(false);
+      const submit = form.querySelector('input[type="submit"]'), box = form.querySelector('input[type="checkbox"]'), close = form.querySelector('button.close');
+      if (submit && box && close) dflShow(form, submit, box, close);
+    });
+    disposers.push(() => dflDrop(false));
   }
 
   disposers.push(() => { dots.remove(); title.remove(); controls.remove(); });

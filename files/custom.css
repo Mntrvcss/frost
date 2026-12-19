@@ -4588,21 +4588,25 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   &.ocw-tab-capture :is(#webview-container,webview) { pointer-events: none !important; }
   & .ocw-rail-row .ocw-dragging { opacity: .66; }
   & .ocw-rail-group.ocw-drop { outline: 2px solid var(--rail-focus); outline-offset: -2px; }
-  & .ocw-split-shield { position: fixed; z-index: 2147480000; cursor: grabbing; -webkit-app-region: no-drag; }
-  & .ocw-split-preview {
-    position: absolute; inset: 8px auto 8px 8px; width: calc(50% - 12px); pointer-events: none;
-    border-radius: 12px; border: 1px solid #ffffffb0; background: #93acff3b;
-    outline: 1px solid #14224952; display: grid; place-items: center; opacity: 0;
+  & .ocw-split-shield { --half-ink: #acbfff; --half-on: #171921; position: fixed; z-index: 2147480000; cursor: grabbing; -webkit-app-region: no-drag; }
+  & .ocw-split-half {
+    position: absolute; top: 8px; bottom: 8px; pointer-events: none;
+    border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--half-ink) 25%, transparent);
+    background: color-mix(in srgb, var(--half-ink) 5%, transparent);
+    display: grid; place-items: center;
   }
-  & .ocw-split-preview[data-side] { opacity: 1; }
-  & .ocw-split-preview[data-side="right"] { left: auto; right: 8px; }
-  & .ocw-split-preview span {
-    align-self: start; margin-top: min(32px, 6vh);
+  & .ocw-split-half[data-hot] {
+    border: 2px solid color-mix(in srgb, var(--half-ink) 70%, transparent);
+    background: color-mix(in srgb, var(--half-ink) 16%, transparent);
+  }
+  & .ocw-split-half span {
     display: flex; align-items: center; gap: 7px; padding: 9px 13px; border-radius: 10px;
-    background: #171921f5; color: #f3f5ff; box-shadow: 0 4px 18px #15162522;
+    background: #171921e6; color: #f3f5ffe6; box-shadow: 0 4px 18px #15162522;
   }
-  & .ocw-split-preview b { font: 500 13px/18px var(--og-font); }
-  & .ocw-split-preview svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+  &[data-ocw-scheme="light"] .ocw-split-shield { --half-ink: #4158c5; --half-on: #fff; }
+  & .ocw-split-half[data-hot] span { background: var(--half-ink); color: var(--half-on); }
+  & .ocw-split-half b { font: 500 13px/18px var(--og-font); }
+  & .ocw-split-half svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
   & .ocw-split-prompt { font-size: 12px; color: var(--d-soft); padding: 7px 10px; }
   & .ocw-pop:has(.ocw-split-prompt) { max-height: calc(100vh - 60px); overflow-y: auto; }
   & .ocw-sp-name:has(.ocw-sp-fav:not([src]),.ocw-sp-fav[style*="display: none"]) .ocw-sp-fallback {
@@ -4613,7 +4617,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .ocw-split-head button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ocw-split-preview { transition: opacity 110ms ease; }
+  .ocw-split-half, .ocw-split-half span { transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease; }
 }
 
 /* Native dialogs: keep the browser's origin, device lists, warnings, control
@@ -4624,15 +4628,50 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   --fn-fill: color-mix(in srgb, var(--fn-text) 8%, var(--fn-panel));
   &[data-ocw-scheme="light"] {
     --fn-panel: #fbfbfd; --fn-text: #20232b; --fn-muted: #505664; --fn-accent: #364c9c; --fn-warn: #894600;
+    & #browser .addressfield-popup-container.permission-popup {
+      --fn-panel: #fbfbfd; --fn-edge: rgb(20 24 40 / .12); --fp-btn-bg: #20232b; --fp-btn-fg: #fbfbfd;
+      --fp-shadow: 0 12px 36px rgb(20 24 40 / .18);
+    }
   }
   & #browser .addressfield-popup-container.permission-popup {
     box-sizing: border-box; width: min(390px, 100vw - 32px) !important; min-width: 0 !important;
     left: 0 !important; right: 0 !important; margin-inline: auto !important; transform: none !important;
     border-radius: 14px;
-    & .addressfield-popup { max-height: calc(100vh - 94px); overflow: auto; border-radius: inherit; }
-    & .addressfield-popup > :not(.addressfield-popup-header,.dialog-footer,.permission-buttons) { padding-inline: 12px; }
-    & .permission-buttons { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; padding: 12px; }
+    --fn-panel: #17181b; --fn-edge: rgb(255 255 255 / .08);
+    --fp-btn-bg: #eef0f5; --fp-btn-fg: #15161a; --fp-shadow: 0 12px 36px rgb(8 9 25 / .45);
+    width: min(348px, 100vw - 32px) !important; border-radius: 14px; box-shadow: 0 0 0 1px var(--fn-edge), var(--fp-shadow);
+    & .addressfield-popup {
+      box-sizing: border-box; max-height: calc(100vh - 94px); overflow: auto; border-radius: inherit;
+      display: flex; flex-direction: column; gap: 16px; padding: 18px 18px 16px;
+    }
+    & .addressfield-popup > :not(.addressfield-popup-header,.dialog-footer,.permission-buttons) { padding-inline: 0; }
+    & .addressfield-popup-header { display: flex; align-items: center; gap: 12px; padding: 0; border: 0; position: relative; }
+    & .dialog-footer { padding: 0; border: 0; }
+    & .permission-icon {
+      flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0; border-radius: 50%;
+      background: color-mix(in srgb, var(--fn-accent) 14%, transparent);
+      & svg { width: 16px; height: 16px; fill: var(--fn-accent); color: var(--fn-accent); }
+      & svg * { fill: var(--fn-accent); }
+      &::before, &::after { display: none; }
+    }
+    /* The native sentence stays as the accessible name; the readable copy is Frost's. */
+    &:has(.fn-perm-copy) .addressfield-popup-header h1 {
+      position: absolute !important; width: 1px; height: 1px; margin: -1px; padding: 0; overflow: hidden;
+      clip-path: inset(50%); white-space: nowrap;
+    }
+    & .fn-perm-copy { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+    & .fn-perm-title { font: 600 15px/20px var(--og-font); color: var(--fn-text); overflow-wrap: anywhere; }
+    & .fn-perm-sub { font: 400 13px/18px var(--og-font); color: var(--fn-muted); overflow-wrap: anywhere; }
     & .permission-query-container { min-width: 0; }
+    & .permission-buttons { display: flex; align-items: stretch; gap: 8px; padding: 0; width: 100%; }
+    & .permission-buttons :is(input,button) {
+      flex: 1 1 0; min-width: 0; min-height: 32px; margin: 0; padding: 0 12px; border-radius: 9px; font: 500 13px/18px var(--og-font);
+      background: color-mix(in srgb, var(--fn-text) 7%, transparent); border: 1px solid color-mix(in srgb, var(--fn-text) 8%, transparent);
+      color: var(--fn-text); order: 1;
+    }
+    & .permission-buttons :is(input,button):focus-visible { outline-offset: -2px; }
+    & .permission-buttons input[type="submit"] { order: 2; background: var(--fp-btn-bg); border-color: var(--fp-btn-bg); color: var(--fp-btn-fg); }
+    & .permission-buttons input[type="submit"]:enabled:hover { border-color: var(--fp-btn-bg); filter: brightness(.94); }
     & .addressfield-popup-header h1 { margin-block: 0; }
     & .geo-notice a { color: var(--fn-accent); text-decoration: underline; }
   }
@@ -4707,7 +4746,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 
 @keyframes ocw-wave { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
 :root[data-ocw-layout] .ocw-split-exit {
-  position: fixed; z-index: 27; transform: translateX(-50%); -webkit-app-region: no-drag;
+  position: fixed; z-index: 27; -webkit-app-region: no-drag;
   width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border-radius: 8px;
   color: var(--d-soft); background: var(--d-page); border: 1px solid var(--d-edge); box-shadow: 0 1px 4px #0002;
   & svg { width: 15px; height: 15px; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
@@ -4733,6 +4772,9 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   }
   & .ocw-host-mute { flex: none; width: 32px; }
   & .ocw-host-mute[hidden] { display: none; }
+  & .ocw-host-close { flex: none; width: 28px; color: var(--d-soft); opacity: 0; }
+  & .ocw-host-row:is(:hover, :focus-within) .ocw-host-close { opacity: 1; }
+  & .ocw-host-close:hover { color: var(--d-ink); }
   & img, & svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
 }
 :root[data-ocw-layout="a"][data-ocw-scheme] #browser:not(.fullscreen) .mainbar {
@@ -4781,7 +4823,6 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
     height: 28px; padding: 0 3px; border-radius: 10px; background: var(--d-hover); -webkit-app-region: no-drag;
     &.ocw-only-tab { display: none !important; }
     &:hover { background: var(--d-current); }
-    @media (min-width: 1072px) { &:has(.ocw-host-stack) { min-width: 124px; } }
   }
   & .ocw-a-tabs .ocw-rail-toggle {
     display: flex !important; justify-content: center; align-items: center; gap: 3px; order: 1;
@@ -4805,6 +4846,8 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
     & .ocw-host-state { position: absolute; left: 20px; top: 10px; display: grid; place-items: center; width: 12px; height: 12px; }
     & .ocw-host-state svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; }
     &:not([data-state="muted"]) .ocw-host-state svg { display: none; }
+    /* The muted glyph slot only takes room while it shows. */
+    &:not([data-state="muted"]) { min-width: 40px; padding-left: 24px; }
   }
   & .ocw-a-slot { display: flex; flex: none; align-items: center; height: 30px; }
   & .ocw-a-current { pointer-events: auto; }
@@ -5648,3 +5691,150 @@ body.ocw-intro-flight:not(:has(.webpageview.active .ocw-home-mark svg)) .ocw-int
   & .ocw-pop-k { color: #50566a !important; }
   & .ocw-pop-sep { background: #10163a18; }
 }
+
+/* Bookmark manager (vivaldi://bookmarks): floating cards. The page is a dark
+   canvas; the table and the details panel are two separate rounded cards.
+   Scoped to #browser .bookmark.manager (the id out-ranks Vivaldi's own #browser rules) so the Frost start page (also under .startpage)
+   and every other internal page are untouched. Behavior (sorting, SlideBar
+   column resize, drag and drop, inline rename, selection) is native; only
+   color, spacing and radius change here. Palette comes from the Native dialogs
+   tokens (--fn-*), so the light scheme follows automatically. */
+:root[data-ocw-layout] #browser .bookmark.manager {
+  --bm-canvas: color-mix(in srgb, #000 38%, var(--fn-panel));
+  --bm-hair: color-mix(in srgb, var(--fn-text) 7%, transparent);
+  --bm-line: color-mix(in srgb, var(--fn-text) 6%, transparent);
+  --bm-fill: color-mix(in srgb, var(--fn-text) 6%, transparent);
+  --bm-fill-soft: color-mix(in srgb, var(--fn-text) 5%, transparent);
+  --bm-hover: color-mix(in srgb, var(--fn-text) 4%, transparent);
+  --bm-label: color-mix(in srgb, var(--fn-text) 60%, var(--fn-panel));
+  box-sizing: border-box; padding: 12px; gap: 12px; flex-direction: column;
+  background: var(--bm-canvas); color: var(--fn-text); font-size: 13px;
+}
+:root[data-ocw-layout][data-ocw-scheme="light"] #browser .bookmark.manager {
+  --bm-canvas: color-mix(in srgb, var(--fn-text) 6%, var(--fn-panel));
+  --bm-hair: color-mix(in srgb, var(--fn-text) 10%, transparent);
+  --bm-line: color-mix(in srgb, var(--fn-text) 9%, transparent);
+  --bm-fill: color-mix(in srgb, var(--fn-text) 6%, transparent);
+  --bm-hover: color-mix(in srgb, var(--fn-text) 5%, transparent);
+  --bm-label: var(--fn-muted);
+}
+:root[data-ocw-layout] #browser .bookmark.manager {
+  /* Toolbar: transparent strip with a search field and pill buttons */
+  & .toolbar.toolbar-default { background: transparent; padding: 0; height: auto; gap: 8px; align-items: center; }
+  & .toolbar .toolbar-group { gap: 8px; }
+  & .toolbar input[type="search"] {
+    box-sizing: border-box; width: 220px; height: 32px; padding: 0 12px; border-radius: 9px;
+    background: var(--bm-fill); border: 1px solid transparent; color: var(--fn-text); font-size: 12.5px;
+    &::placeholder { color: var(--fn-muted); opacity: .85; }
+    &:focus-visible { outline: 2px solid color-mix(in srgb, var(--fn-accent) 70%, transparent); outline-offset: 1px; }
+  }
+  & .toolbar .button-toolbar { height: 32px; width: auto; }
+  & .toolbar .ToolbarButton-Button {
+    height: 32px; width: auto; min-width: 32px; padding: 0 12px; gap: 6px; border-radius: 9px;
+    background: var(--bm-fill); border: 1px solid var(--bm-hair); color: var(--fn-text);
+    font-size: 12.5px; font-weight: 500;
+    & svg { color: var(--fn-muted); fill: currentColor; }
+    &:hover:not(:disabled) { background: color-mix(in srgb, var(--fn-text) 10%, transparent); }
+    &:disabled { opacity: .45; }
+    &:focus-visible { outline: 2px solid color-mix(in srgb, var(--fn-accent) 70%, transparent); outline-offset: 1px; }
+  }
+
+  /* Content: two cards on the canvas */
+  & .manager-content { background: transparent; gap: 12px; flex: 1 1 0; min-height: 0; }
+  & .manager-treeview, & .manager-editor {
+    background: var(--fn-panel); border: 1px solid var(--bm-hair); border-radius: 14px; overflow: hidden;
+  }
+  & .manager-treeview { min-width: 0; }
+
+  /* Table header: quiet uppercase labels, one line, no column rules */
+  & .sortselector.sortselector-tableheader {
+    background: transparent; height: 34px; flex: none; box-sizing: border-box; border-bottom: 1px solid var(--bm-line);
+  }
+  & .sortselector-button {
+    height: 34px; border: 0; box-shadow: none; background: transparent;
+    color: var(--bm-label); font-size: 10.5px; font-weight: 600; text-transform: uppercase; letter-spacing: .06em;
+    &:focus-visible { outline: 2px solid color-mix(in srgb, var(--fn-accent) 70%, transparent); outline-offset: -2px; border-radius: 9px; }
+  }
+  & .sortselector > div:first-child .sortselector-button { padding-left: 17px; }
+  & .sortselector .SlideBar { background: transparent; box-shadow: none; border: 0; }
+  & .sortselector .SlideBar:is(:hover,:active,:focus-visible) { background: color-mix(in srgb, var(--fn-accent) 35%, transparent); }
+  & .vivaldi-tree-container .SlideBar { background: transparent; box-shadow: none; border: 0; }
+
+  /* Rows: 36px, rounded inset selection painted behind the cells */
+  & .tree-row {
+    position: relative; isolation: isolate; min-height: 36px; height: 36px; background: transparent;
+    color: var(--fn-text); font-size: 13px;
+    &::before {
+      content: ""; position: absolute; inset: 0 8px; z-index: -1; border-radius: 9px;
+      background: transparent; pointer-events: none;
+    }
+    & label { height: 36px; box-sizing: border-box; }
+    & label:first-child { padding-left: 17px; }
+    & .secondary { color: var(--fn-muted); }
+    & svg { color: var(--fn-muted); }
+    &:hover::before { background: var(--bm-hover); }
+    &.tree-row-selected, &.tree-row-selected:hover { background: transparent; color: var(--fn-text); }
+    &.tree-row-selected::before { background: color-mix(in srgb, var(--fn-accent) 14%, transparent); }
+    &.tree-row-selected svg { color: var(--fn-accent); }
+    &:focus-visible { outline: 2px solid color-mix(in srgb, var(--fn-accent) 70%, transparent); outline-offset: -2px; border-radius: 9px; }
+  }
+
+  /* Details card */
+  & .manager-editor { box-sizing: border-box; padding: 16px; }
+  & .addbookmark-cardwrapper { gap: 12px; background: transparent; border-radius: 0; }
+  & .addbookmark-cardwrapper :is(.upper-half,.lower-half,.title-and-address) { gap: 12px; }
+  & .addbookmark-cardwrapper .preview {
+    margin: 0; border-radius: 12px; background: var(--bm-fill-soft); border: 1px solid var(--bm-line); overflow: hidden;
+  }
+  & .addbookmark-cardwrapper .preview svg { color: var(--fn-muted); }
+  & input.cardview:is([type="text"],:not([type])), & textarea.description {
+    box-sizing: border-box; background: var(--bm-fill-soft); border: 1px solid var(--bm-hair); border-radius: 9px;
+    color: var(--fn-text); font-size: 12.5px; padding-inline: 10px;
+    &::placeholder { color: var(--fn-muted); opacity: .8; }
+    &:focus-visible { outline: 2px solid color-mix(in srgb, var(--fn-accent) 70%, transparent); outline-offset: 1px; }
+    &:disabled { opacity: .7; }
+  }
+  & .addbookmark-cardwrapper .fieldset { margin-block: 0; }
+  & .addbookmark-cardwrapper .fieldset + .fieldset { margin-top: 0; }
+  & .speeddial-bookmarksbar { color: var(--fn-muted); font-size: 12.5px; gap: 12px; }
+  & .dateCreated, & .meta-icon { color: var(--fn-muted); font-size: 12px; }
+}
+
+/* Default browser prompt (Figma "Default browser bar" option D): centered card over a soft dim.
+   The native SuggestDefault strip stays mounted but hidden while the card is up. */
+:root.ocw-dfl-on form.SuggestDefault { display: none !important; }
+.ocw-dfl {
+  --dfl-card: rgb(26 28 40 / 0.98); --dfl-edge: rgb(255 255 255 / 0.1); --dfl-text: #f2f3f8; --dfl-muted: #9a9fb0;
+  --dfl-btn: #ecedf1; --dfl-btn-hover: #fff; --dfl-btn-fg: #15161c; --dfl-link: #cfd2dc; --dfl-link-2: #7d8194;
+  --dfl-shadow: 0 24px 64px rgb(0 0 0 / 0.55); --dfl-focus: rgb(169 184 255 / 0.75);
+  position: fixed; inset: 0; z-index: 2147483500; display: grid; place-items: center; background: rgb(0 0 0 / 0.35);
+  font: 400 13px/1.4 var(--og-font, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif);
+}
+:root[data-ocw-scheme="light"] .ocw-dfl {
+  --dfl-card: rgb(251 251 253 / 0.98); --dfl-edge: rgb(20 24 40 / 0.12); --dfl-text: #20232b; --dfl-muted: #505664;
+  --dfl-btn: #20232b; --dfl-btn-hover: #11131a; --dfl-btn-fg: #fbfbfd; --dfl-link: #3a4052; --dfl-link-2: #5d6374;
+  --dfl-shadow: 0 24px 64px rgb(20 24 40 / 0.22); --dfl-focus: #364c9c;
+  background: rgb(20 24 40 / 0.28);
+}
+.ocw-dfl-card {
+  box-sizing: border-box; width: 360px; max-width: calc(100vw - 32px); padding: 24px; border-radius: 22px;
+  display: flex; flex-direction: column; align-items: center; gap: 14px; text-align: center;
+  background: var(--dfl-card); border: 1px solid var(--dfl-edge); box-shadow: var(--dfl-shadow); color: var(--dfl-text);
+}
+.ocw-dfl-mark { display: inline-flex; width: 48px; height: 48px; color: var(--dfl-text); }
+.ocw-dfl-card h2 { margin: 0; font: 600 17px/1.3 var(--og-font, "Segoe UI Variable Text", "Segoe UI", system-ui, sans-serif); color: var(--dfl-text); }
+.ocw-dfl-card p { margin: 0; font-size: 12px; line-height: 1.45; color: var(--dfl-muted); }
+.ocw-dfl-card button { font: inherit; cursor: default; border: 0; background: transparent; }
+.ocw-dfl-pri { width: 100%; height: 40px; border-radius: 999px; background: var(--dfl-btn) !important; color: var(--dfl-btn-fg); font-size: 13px; font-weight: 600; }
+.ocw-dfl-pri:hover { background: var(--dfl-btn-hover) !important; }
+.ocw-dfl-links { display: flex; justify-content: center; gap: 22px; }
+.ocw-dfl-later, .ocw-dfl-never { padding: 4px 6px; border-radius: 8px; font-size: 12px; }
+.ocw-dfl-later { color: var(--dfl-link); }
+.ocw-dfl-never { color: var(--dfl-link-2); }
+.ocw-dfl-later:hover, .ocw-dfl-never:hover { text-decoration: underline; }
+.ocw-dfl-card button:focus-visible { outline: 2px solid var(--dfl-focus); outline-offset: 2px; }
+@media (prefers-reduced-motion: no-preference) {
+  .ocw-dfl { animation: ocw-ds-fade 160ms cubic-bezier(0.2, 0.7, 0.3, 1); }
+  .ocw-dfl-card { animation: ocw-dfl-in 200ms cubic-bezier(0.2, 0.7, 0.3, 1); }
+}
+@keyframes ocw-dfl-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }

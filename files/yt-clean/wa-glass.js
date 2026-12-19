@@ -3,6 +3,8 @@
 // downscaled to 1920px JPEG first so they stay well under storage limits.
 (() => {
   const KEY = 'ocw-wa-wallpaper';
+  // Shown until the user picks something else; any explicit pick, aurora included, is stored.
+  const DEFAULT = 'midnight';
   const PRESETS = {
     aurora: null, // default from wa-glass.css
     midnight: 'radial-gradient(600px 600px at 15% 10%, rgb(80 110 255 / 0.35), transparent 70%), radial-gradient(500px 500px at 90% 90%, rgb(120 70 255 / 0.25), transparent 70%), linear-gradient(160deg, #0b0e1f, #0a0a12)',
@@ -35,7 +37,7 @@
     catch { alert('This image is too large to save. Try a smaller one.'); return false; }
     return true;
   };
-  apply(load());
+  apply(load() || DEFAULT);
 
   const svg = (d, size = 20) => {
     const ns = 'http://www.w3.org/2000/svg';
@@ -64,10 +66,10 @@
 
   let pop = null;
   const close = () => { pop?.remove(); pop = null; };
-  const choose = value => { if (save(value === 'aurora' ? null : value)) apply(value); mark(); };
+  const choose = value => { if (save(value === DEFAULT ? null : value)) apply(value); mark(); };
   const mark = () => {
     if (!pop) return;
-    const cur = load() || 'aurora';
+    const cur = load() || DEFAULT;
     for (const b of pop.querySelectorAll('[data-wag]')) b.setAttribute('aria-pressed', String(b.dataset.wag === cur || (b.dataset.wag === 'image' && cur.startsWith('data:'))));
   };
 
@@ -123,6 +125,28 @@
     b.addEventListener('click', () => open(b));
     foot.prepend(b);
   };
+  // Narrow layout shows one pane at a time (wa-glass.css); the chat header gets a back button that closes the chat,
+  // the same as pressing Escape in WhatsApp.
+  const BACK = ['M15 18l-6-6 6-6'];
+  const ensureBack = () => {
+    const head = document.querySelector('#main [data-testid="conversation-header"], #main header');
+    if (!head || head.querySelector('.wag-back')) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'wag-back';
+    b.title = 'Back to chats'; b.setAttribute('aria-label', 'Back to chats');
+    b.append(svg(BACK));
+    b.addEventListener('click', e => {
+      e.stopPropagation();
+      const opts = { key: 'Escape', code: 'Escape', keyCode: 27, which: 27, bubbles: true, cancelable: true };
+      (document.activeElement || document.body).dispatchEvent(new KeyboardEvent('keydown', opts));
+    });
+    head.prepend(b);
+  };
+  // A cheap poll instead of a subtree observer on the whole app, which would fire on every message render.
+  const pollBack = () => { if (!document.hidden && matchMedia('(max-width: 760px)').matches) ensureBack(); };
+  document.addEventListener('click', () => setTimeout(pollBack, 120), true);
+  setInterval(pollBack, 1000);
+
   // Watch only the rail once it exists; until then, wait for the app shell.
   let railObs = null;
   const hookRail = () => {
