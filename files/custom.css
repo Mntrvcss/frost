@@ -4881,6 +4881,19 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
       &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
     }
     & .ocw-split-pill-sep { width: 1px; height: 14px; background: var(--og-text-3); opacity: 0.35; }
+    /* Keep buttons: mini split glyph (the half that stays is filled) + label */
+    & button { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 9px; }
+    & button svg { width: 16px; height: 16px; flex: none; pointer-events: none; }
+    & .ocw-split-g-frame { fill: none; stroke: currentColor; stroke-width: 1.3; }
+    & .ocw-split-g-div { stroke: currentColor; stroke-width: 1.1; opacity: 0.45; }
+    & .ocw-split-g-fill { fill: currentColor; }
+  }
+  & .ocw-split-pill { border: 1px solid rgb(255 255 255 / 0.1); }
+  /* The half that leaves the view while a Keep button is hovered */
+  & .ocw-split-dim {
+    position: fixed; z-index: 26; pointer-events: none; border-radius: 10px;
+    background: rgb(0 0 0 / 0.5); opacity: 0; transition: opacity 140ms ease;
+    &[data-show] { opacity: 1; }
   }
   & .ocw-split-rot {
     width: 28px; height: 28px; margin: -14px 0 0 -14px; display: grid; place-items: center; padding: 0;
@@ -4896,9 +4909,9 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-ocw-layout] :is(.ocw-split-pill, .ocw-split-rot) { transition: none; }
+  :root[data-ocw-layout] :is(.ocw-split-pill, .ocw-split-rot, .ocw-split-dim) { transition: none; }
 }
-:root:is(.ocw-wfs,.ocw-tab-capture,.ocw-fs) :is(.ocw-split-edge, .ocw-split-pill, .ocw-split-rot) { display: none; }
+:root:is(.ocw-wfs,.ocw-tab-capture,.ocw-fs) :is(.ocw-split-edge, .ocw-split-pill, .ocw-split-rot, .ocw-split-dim) { display: none; }
 /* Loading card: page colour plus the Frost mark (same as the boot screen), grown over the content area
    while the page re-mounts after a split exit. */
 .ocw-split-mask {

@@ -5393,7 +5393,6 @@
   // Divider button swaps the two halves (left/right or top/bottom); rotating lives in the split menu.
   const splitRot = railAction('ocw-split-rot', 'Swap sides', () => { const t = splitActive(); return t && swapSides(t.id); });
   splitRot.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m0 0L10 3m2.5 2.5L10 8M13.5 10.5h-10m0 0L6 8m-2.5 2.5L6 13"/></svg>';
-  const splitEls = [splitEdge, splitPill, splitRot];
   const pillFade = hoverFade(splitPill, 400), rotFade = hoverFade(splitRot, 300);
   // Keep buttons map to the tiles by index: 0 is the left/top tile, 1 the right/bottom one.
   const keepAt = i => {
@@ -5410,13 +5409,38 @@
   const keepFirst = pillBtn('', () => keepAt(0)), keepSecond = pillBtn('', () => keepAt(1));
   // Both Keep buttons already exit the split, so the pill has no separate close button.
   splitPill.append(keepFirst, h('span', 'ocw-split-pill-sep'), keepSecond);
+  // While a Keep button is hovered or focused, the half that will leave the view dims.
+  const splitDim = h('div', 'ocw-split-dim');
+  const splitEls = [splitEdge, splitPill, splitRot, splitDim];
+  let splitRects = null;
+  const dimHalf = i => {
+    const r = splitRects?.[i];
+    if (!r) return splitDim.removeAttribute('data-show');
+    Object.assign(splitDim.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    splitDim.setAttribute('data-show', '');
+  };
+  const undim = () => splitDim.removeAttribute('data-show');
+  [[keepFirst, 1], [keepSecond, 0]].forEach(([btn, other]) => {
+    btn.addEventListener('pointerenter', () => dimHalf(other));
+    btn.addEventListener('focus', () => dimHalf(other));
+    for (const ev of ['pointerleave', 'blur', 'click']) btn.addEventListener(ev, undim);
+  });
+  // Mini split glyph with the half that stays filled.
+  const keepGlyph = (stacked, second) => {
+    const fill = stacked
+      ? (second ? '<rect x="3.2" y="8.6" width="9.6" height="3.2" rx="1"/>' : '<rect x="3.2" y="4.2" width="9.6" height="3.2" rx="1"/>')
+      : (second ? '<rect x="8.6" y="4.2" width="4.2" height="7.6" rx="1"/>' : '<rect x="3.2" y="4.2" width="4.2" height="7.6" rx="1"/>');
+    const div = stacked ? '<path d="M2 8h12"/>' : '<path d="M8 3v10"/>';
+    return '<svg viewBox="0 0 16 16" aria-hidden="true"><rect class="ocw-split-g-frame" x="1.75" y="2.75" width="12.5" height="10.5" rx="2.5"/><g class="ocw-split-g-div">' + div + '</g><g class="ocw-split-g-fill">' + fill + '</g></svg>';
+  };
   let splitViews = [], splitIds = null, splitStacked = false, splitGeo = null;
   function syncPillLabels() {
     splitRot.toggleAttribute('data-stacked', splitStacked);
-    for (const [btn, word] of [[keepFirst, splitStacked ? 'top' : 'left'], [keepSecond, splitStacked ? 'bottom' : 'right']]) {
-      btn.textContent = 'Keep ' + word;
-      btn.title = btn.textContent;
-      btn.setAttribute('aria-label', btn.textContent);
+    for (const [btn, word, second] of [[keepFirst, splitStacked ? 'top' : 'left', false], [keepSecond, splitStacked ? 'bottom' : 'right', true]]) {
+      const label = 'Keep ' + word;
+      btn.innerHTML = keepGlyph(splitStacked, second) + '<span>' + label + '</span>';
+      btn.title = label;
+      btn.setAttribute('aria-label', label);
     }
   }
   syncPillLabels();
@@ -5447,15 +5471,17 @@
     else if (!onBtn) rotFade.hide();
   };
   document.addEventListener('pointermove', onSplitMove, { passive: true, capture: true });
-  const removeSplitUi = () => { splitGeo = null; pillFade.hide(true); rotFade.hide(true); for (const el of splitEls) el.remove(); };
+  const removeSplitUi = () => { splitGeo = null; splitRects = null; undim(); pillFade.hide(true); rotFade.hide(true); for (const el of splitEls) el.remove(); };
   function positionSplitUi() {
     if (splitViews.length !== 2 || appearanceDisposed) return;
     const [a, b] = splitViews.map(v => v.getBoundingClientRect()).sort((a, b) => splitStacked ? a.top - b.top : a.left - b.left);
     if (!a.width || !b.width || !a.height || !b.height || (splitStacked ? a.bottom > b.top + 1 : a.right > b.left + 1)) {
-      splitGeo = null;
+      splitGeo = splitRects = null;
+      undim();
       for (const el of splitEls) el.remove();
       return;
     }
+    splitRects = [a, b];
     // The hot strip and pill sit at the top edge of the content area, centered on it.
     const area = splitViews[0].closest('#webpage-stack > .tiled')?.getBoundingClientRect();
     const top = area ? area.top : Math.min(a.top, b.top) - 8;
@@ -7938,7 +7964,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.14';
+    const FROST_VERSION = '1.0.15';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
