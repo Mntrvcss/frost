@@ -6204,3 +6204,11 @@ body.ocw-intro-flight:not(:has(.webpageview.active .ocw-home-mark svg)) .ocw-int
 :root[data-ocw-layout="d"].ocw-rail-slide:is([data-ocw-push="in"],[data-ocw-push="out"]):not(.ocw-wfs) #browser:not(.fullscreen) .mainbar {
   transition: left 220ms cubic-bezier(0.22, 0.61, 0.36, 1), width 220ms cubic-bezier(0.22, 0.61, 0.36, 1) !important;
 }
+/* Frost mark: only the symbol, no plate or ring in any state; hover, focus and open brighten it instead. */
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-more,
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-more:is(:hover, :focus, :focus-visible, :active, [aria-expanded="true"]) {
+  background: transparent !important; box-shadow: none !important; outline: none !important; border-color: transparent !important;
+}
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-more::before,
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-more::after { display: none !important; }
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-more:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--d-ink, #fff) !important; }

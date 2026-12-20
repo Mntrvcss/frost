@@ -1,0 +1,221 @@
+html:not([data-frost-off~="twitchGlass"]) {
+/* Twitch Glass, direction C: flat near-black page, borderless neutral glass cards
+   (same language as x-glass.css). Twitch keeps its layout, purple accents, red live badges and grid; only the chrome
+   is restyled. Purple stays an accent (Twitch's own links, Follow, live), never a surface tint.
+   Structural hooks only: stable semantic classes (top-nav, side-nav, tw-tag, channel-root), data-a-target and
+   data-test-selector. Twitch's hashed Layout-sc-* classes change between releases and are never used.
+   The player, its controls and the chat message list are never restyled: only the surfaces around them. */
+
+& {
+  --tg-glass: rgb(20 20 22 / 0.9);
+  --tg-line: rgb(255 255 255 / 0.08);
+  --tg-gap: 10px;
+  --tg-r: 12px;
+  --tg-solid: #131315;
+}
+
+/* Page backdrop: flat near-black. */
+& { background: #050506 !important; }
+& body { background: transparent !important; }
+& #root, & .root-scrollable, & .root-scrollable__wrapper, & .twilight-main, & .channel-root__scroller, & .channel-root { background: transparent !important; }
+
+/* Twitch's own design tokens, retinted neutral (the dark theme root carries them, so every native surface follows):
+   the page-level "body" surface is the page black; modals (a navy #15052e upstream) and popovers/menus (the "float"
+   surface) are neutral glass with a hairline ring and 12px corners; gray buttons and dividers are white-alpha instead
+   of Twitch's blue-gray. Inside the cards below, the body token is the card's solid twin, so every native sticky header
+   or panel that paints it blends into its card. */
+&, & .tw-root--theme-dark {
+  --color-background-body: #050506 !important;
+  --color-background-modal: #141416 !important;
+  --color-background-float: rgb(20 20 22 / 0.96) !important;
+  --shadow-elevation-2: 0 0 0 1px var(--tg-line), 0 12px 32px rgb(0 0 0 / 0.45) !important;
+  --shadow-elevation-3: 0 0 0 1px var(--tg-line), 0 12px 32px rgb(0 0 0 / 0.45) !important;
+  --border-radius-large: 1.2rem !important;
+  --color-background-alt: #232326 !important;
+  --color-background-alt-2: #232326 !important;
+  --color-border-base: rgb(255 255 255 / 0.1) !important;
+  --color-background-button-secondary-default: rgb(255 255 255 / 0.12) !important;
+  --color-background-button-secondary-hover: rgb(255 255 255 / 0.18) !important;
+  --color-background-button-text-hover: rgb(255 255 255 / 0.1) !important;
+}
+
+/* Thin overlay scrollbars on every Twitch scroller (sidebar, chat, main): no track, a 4px rounded thumb. Twitch sets
+   scrollbar-color on body, which would switch the ::-webkit-scrollbar styling off, so it is reset to auto. */
+&, & * { scrollbar-color: auto !important; }
+& ::-webkit-scrollbar { width: 8px; height: 8px; background: transparent; }
+& ::-webkit-scrollbar-track, & ::-webkit-scrollbar-corner { background: transparent; }
+/* Every track stops a card gap short of its scroller's ends, so the page scrollbar ends level with the sidebar card and
+   the sidebar's own thumb never runs into its rounded corners. */
+& ::-webkit-scrollbar-track { margin-block: var(--tg-gap); }
+& ::-webkit-scrollbar-thumb { background: rgb(255 255 255 / 0.22); border: 2px solid transparent; border-radius: 999px; background-clip: padding-box; }
+& ::-webkit-scrollbar-thumb:hover { background: rgb(255 255 255 / 0.36); border: 2px solid transparent; background-clip: padding-box; }
+
+/* The black letterbox layer behind the player is scaled 2x and used to be hidden by the opaque info section below it.
+   Clip it to the player box (the live video itself sits in .persistent-player, which is untouched). */
+& .channel-root__player { overflow: clip !important; }
+/* The blurred stream preview behind the player (.channel-root__player-background) is square: round the slot itself so it
+   never shows past the player's rounded corners. Theatre mode stays square. */
+& .channel-root--watch:not(:has(.persistent-player--theatre)) .channel-root__player { clip-path: inset(0 round var(--tg-r) var(--tg-r) 0 0); }
+
+/* Watch pages: the player and the channel info below it form one glass card, a twin of the chat card (same gap,
+   radius and glass). The placeholder only reserves the player's slot (Twitch lays the live player over it and follows
+   its box), so the card inset is applied to the placeholder and the rounded top is drawn on the player layer itself.
+   Twitch's own widths (100% - 34rem for the chat column) become explicit offsets so the gaps stay exact. */
+& .channel-root--watch > div:first-child { padding-top: var(--tg-gap); }
+& .channel-root--watch .channel-root__player { width: auto !important; left: var(--tg-gap); right: var(--tg-gap); }
+& .channel-root--watch .channel-root__player--with-chat { right: 34rem; }
+& .persistent-player:not(.persistent-player--theatre) { border-radius: var(--tg-r) var(--tg-r) 0 0; overflow: clip; clip-path: inset(0 round var(--tg-r) var(--tg-r) 0 0); }
+/* The video is a composited layer that can ignore its parent's radius at the edges: clip it with the same shape. */
+& .persistent-player:not(.persistent-player--theatre) video { clip-path: inset(0 round var(--tg-r) var(--tg-r) 0 0); }
+& .channel-root--watch .channel-root__info { background: transparent !important; }
+& .channel-root--watch .channel-info-content {
+  --color-background-body: var(--tg-solid) !important;
+  width: auto !important;
+  margin: 0 var(--tg-gap) var(--tg-gap);
+  background: var(--tg-glass) !important;
+  border-radius: 0 0 var(--tg-r) var(--tg-r);
+}
+& .channel-root--watch .channel-root__info--with-chat .channel-info-content { margin-right: 34rem; }
+
+/* Offline channel pages (Home/About/Clips/Videos/Schedule): the whole channel column is one glass card; the offline
+   banner fills its top edge and the channel header continues it, so no page background shows between them. */
+& .channel-root:not(.channel-root--watch) > div:first-child {
+  --color-background-body: var(--tg-solid) !important;
+  position: relative;
+  margin: var(--tg-gap);
+  background: var(--tg-glass);
+  border-radius: var(--tg-r);
+  overflow: clip;
+}
+& .channel-root:not(.channel-root--watch) .channel-info-content { width: auto !important; background: transparent !important; }
+/* The sticky channel header spans the card edge to edge (its background is the card-solid body token above). */
+& .home-header-sticky { width: 100% !important; margin-inline: 0 !important; box-sizing: border-box; padding-inline: 32px; }
+
+/* Top bar: no surface of its own (flat on the page), with a 10px margin. */
+& .top-nav {
+  box-shadow: none !important;
+  height: auto !important;
+  padding: var(--tg-gap) var(--tg-gap) 0 !important;
+  box-sizing: border-box;
+}
+& .top-nav__menu {
+  box-shadow: none !important;
+  height: 50px !important;
+  background: transparent !important;
+  border-radius: var(--tg-r) !important;
+  box-sizing: border-box;
+}
+/* Twitch's pre-hydration shell (served in the HTML, replaced once the app boots) gets the same floating bar, so the
+   native gray bar never shows during load. */
+& .shell-nav {
+  top: var(--tg-gap) !important;
+  left: var(--tg-gap) !important;
+  width: calc(100% - var(--tg-gap) * 2) !important;
+  height: 50px !important;
+  background: transparent !important;
+  border-radius: var(--tg-r) !important;
+  box-sizing: border-box;
+}
+/* Avatars sit on square #18181b plates that show past the round image now that the bar is transparent. */
+& .tw-avatar, & [data-a-target="user-menu-toggle"] div { background-color: transparent !important; border-radius: 50% !important; }
+/* Search: a pill at 0.08 white, with the round search button inside it. */
+& .top-nav__search-container input {
+  background: rgb(255 255 255 / 0.08) !important;
+  border: 1px solid transparent !important;
+  border-radius: 999px 0 0 999px !important;
+  box-shadow: none !important;
+  color: #efeff1;
+  padding-left: 18px !important;
+}
+& .top-nav__search-container input:hover { background: rgb(255 255 255 / 0.11) !important; }
+& .top-nav__search-container input:focus { background: rgb(255 255 255 / 0.12) !important; border-color: rgb(145 71 255 / 0.8) !important; }
+& .top-nav__search-container button {
+  background: rgb(255 255 255 / 0.08) !important;
+  border-radius: 0 999px 999px 0 !important;
+}
+& .top-nav__search-container button:hover { background: rgb(255 255 255 / 0.14) !important; }
+
+/* Left sidebar: a glass card with rounded rows. Collapsed (icon) mode keeps working: only the card chrome changes. */
+& .side-nav {
+  background: var(--tg-glass) !important;
+  border-radius: var(--tg-r) !important;
+  box-sizing: border-box !important;
+  margin: var(--tg-gap) 0 var(--tg-gap) var(--tg-gap) !important;
+  height: calc(100% - var(--tg-gap) * 2) !important;
+  overflow: hidden;
+}
+/* The last row clears the rounded bottom corner when the list is scrolled to the end. */
+& .side-nav .scrollable-area .simplebar-content, & .side-nav .scrollable-area > div:first-child { padding-bottom: var(--tg-gap) !important; }
+& .side-nav :is(.side-nav-card__link, a[data-test-selector="recommended-channel"], a[data-test-selector="followed-channel"]) {
+  border-radius: 10px !important;
+  background: transparent !important;
+}
+& .side-nav :is(.side-nav-card__link, a[data-test-selector="recommended-channel"], a[data-test-selector="followed-channel"]):hover {
+  background: rgb(255 255 255 / 0.06) !important;
+}
+
+& .side-nav :is(.side-nav-header, .followed-side-nav-header) :is(h2, h3) {
+  font-size: 11px !important; font-weight: 600 !important; letter-spacing: 0.08em; text-transform: uppercase; color: #a0a0a8 !important;
+}
+
+/* Text inputs elsewhere (directory filters, chat box): soft 0.08 fields instead of Twitch's outlined boxes. */
+& input[data-a-target="tw-input"]:not(.top-nav__search-container *),
+& .chat-wysiwyg-input-box {
+  background: rgb(255 255 255 / 0.08) !important;
+  border-color: transparent !important;
+  box-shadow: none !important;
+  border-radius: 14px !important;
+}
+& input[data-a-target="tw-input"]:not(.top-nav__search-container *) { border-radius: 999px !important; }
+& input[data-a-target="tw-input"]:not(.top-nav__search-container *):focus,
+& .chat-wysiwyg-input-box:focus-within { background: rgb(255 255 255 / 0.12) !important; box-shadow: 0 0 0 1px rgb(145 71 255 / 0.8) inset !important; }
+
+/* Stream tiles and category cards: 12px rounded thumbnails. */
+& :is(a[data-a-target="preview-card-image-link"], a[data-a-target="tw-box-art-card-link"], .game-card__link) { border-radius: 12px !important; overflow: hidden; }
+& :is(a[data-a-target="preview-card-image-link"], a[data-a-target="tw-box-art-card-link"]) :is(img, .tw-card-image, .tw-image) { border-radius: 12px; }
+
+/* Tag chips: subtle pills. */
+& .tw-tag {
+  background: rgb(255 255 255 / 0.08) !important;
+  border-radius: 999px !important;
+  color: #c9c9d1 !important;
+}
+& .tw-tag:hover { background: rgb(255 255 255 / 0.14) !important; }
+
+/* Hero carousel stays on the home page; its slides get rounded corners and its arrows become round glass buttons. */
+& .featured-content-carousel-featured-item { border-radius: 16px; overflow: hidden; }
+& .carousel-player-nav-arrow__container { background: rgb(255 255 255 / 0.08) !important; border-radius: 50% !important; }
+
+/* Channel About panel: a quiet inset card inside the glass. */
+& .about-section__panel--content { background: rgb(255 255 255 / 0.04) !important; border: 1px solid var(--tg-line) !important; border-radius: var(--tg-r) !important; }
+
+/* Bonus Round (gift sub promo) callout under the stream: a quiet inset strip inside the info card instead of a bright
+   blue artwork banner; its copy and countdown stay. */
+& [class*="bonusRoundCallout"], & [class*="bonusRoundCallout"] .tw-root { background: rgb(255 255 255 / 0.05) !important; border-radius: var(--tg-r) !important; }
+& [class*="bonusRoundCallout"] { background-image: none !important; }
+/* Pseudo-elements cannot go inside :is(), so the artwork layers (white sheen and sparkles) are listed one by one. */
+& [class*="bonusRoundCallout"] *, & [class*="bonusRoundCallout"] *::before, & [class*="bonusRoundCallout"] *::after { background-image: none !important; }
+& [class*="bonusRoundCopy"], & [class*="bonusRoundCopy"] * { color: #efeff1 !important; }
+& [class*="bonusRoundCallout"] [class*="promotionTimer"] { background: rgb(255 255 255 / 0.08) !important; }
+
+/* Bottom promo / sign-up banner. */
+& #twilight-sticky-footer-root { display: none !important; }
+
+/* Chat column: the column keeps its exact geometry (Twitch positions and slides it); only its inner wrapper
+   becomes an inset glass card with transparent rows. Message rows are never restyled. */
+& .channel-root__right-column--expanded { background: transparent !important; }
+& .channel-root__right-column--expanded > div {
+  background: var(--tg-glass) !important;
+  border-radius: var(--tg-r) !important;
+  box-sizing: border-box !important;
+  margin: var(--tg-gap) !important;
+  width: calc(100% - var(--tg-gap) * 2) !important;
+  height: calc(100% - var(--tg-gap) * 2) !important;
+  overflow: hidden;
+}
+/* The collapse arrow is positioned by Twitch on the column's corner; seat it inside the chat header row instead. */
+& .toggle-visibility__right-column--expanded:not([class*="--with-"]) { top: calc(var(--tg-gap) + 5px) !important; left: calc(var(--tg-gap) + 8px) !important; }
+& .channel-root__right-column--expanded .chat-shell { width: 100% !important; min-width: 0 !important; }
+& .channel-root__right-column--expanded :is(.stream-chat-header, .chat-room) { background: transparent !important; }
+
+}
