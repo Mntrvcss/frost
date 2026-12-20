@@ -8000,7 +8000,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.17';
+    const FROST_VERSION = '1.0.18';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
@@ -8011,7 +8011,7 @@
     const UPD_API = 'https://api.github.com/repos/Mntrvcss/frost/releases/latest';
     const UPD_SEEN = 'ocw-upd-dismissed', UPD_LAST = 'ocw-upd-last';
     const upd = (() => {
-      const st = { phase: 'idle', current: FROST_VERSION, latest: '', url: RELEASES, error: '', viaHost: false };
+      const st = { phase: 'idle', current: FROST_VERSION, latest: '', url: RELEASES, error: '', viaHost: false, hostReason: '' };
       const subs = new Set();
       const emit = () => subs.forEach(f => { try { f(st); } catch { /* ignore */ } });
       const set = patch => { Object.assign(st, patch); emit(); };
@@ -8025,6 +8025,15 @@
           const r = await chrome.runtime.sendMessage(e.id, msg);
           return r || { ok: false, hostMissing: true, error: 'Frost Helper is out of date: reload it in the extensions page' };
         } catch (err) { return { ok: false, hostMissing: true, error: String((err && err.message) || err) }; }
+      };
+      // Why in-browser updates are off, in plain words, with the raw message kept for troubleshooting.
+      const hostReason = raw => {
+        const m = String(raw || 'unknown reason');
+        if (/not running/i.test(m)) return 'Frost Helper is not loaded. Open Vivaldi from the Frost shortcut.';
+        if (/out of date|receiving end|establish connection/i.test(m)) return 'Frost Helper is out of date. Close Vivaldi completely, then open it from the Frost shortcut. (' + m + ')';
+        if (/not installed|not found/i.test(m)) return 'The Frost updater is not registered. Run FrostSetup.exe again. (' + m + ')';
+        if (/forbidden|access/i.test(m)) return 'Vivaldi blocked the Frost updater for this Helper. (' + m + ')';
+        return m;
       };
       async function githubLatest() {
         const r = await fetch(UPD_API, { headers: { Accept: 'application/vnd.github+json' }, cache: 'no-store' });
@@ -8040,11 +8049,11 @@
         try { localStorage.setItem(UPD_LAST, String(Date.now())); } catch { /* ignore */ }
         const r = await helper({ type: 'frost-update-check' });
         if (r.ok) {
-          set({ viaHost: true, current: r.current || st.current, latest: r.latest || '', url: RELEASES, phase: r.newer ? 'available' : 'uptodate' });
+          set({ viaHost: true, hostReason: '', current: r.current || st.current, latest: r.latest || '', url: RELEASES, phase: r.newer ? 'available' : 'uptodate' });
         } else if (r.hostMissing) {
           try {
             const g = await githubLatest();
-            set({ viaHost: false, latest: g.latest, url: g.url, phase: isNewer(g.latest, st.current) ? 'available' : 'uptodate' });
+            set({ viaHost: false, hostReason: hostReason(r.error), latest: g.latest, url: g.url, phase: isNewer(g.latest, st.current) ? 'available' : 'uptodate' });
           } catch (err) { set({ phase: 'error', error: 'Could not check for updates (' + ((err && err.message) || 'offline') + ')' }); }
         } else set({ phase: 'error', error: r.error || 'Could not check for updates' });
         return st;
@@ -8259,13 +8268,14 @@
         });
       } catch { about.querySelector('.ocw-about-helper').textContent = 'unknown'; }
       const chk = about.querySelector('.ocw-about-check'), note = about.querySelector('.ocw-upd-note');
+      const offReason = s => !s.viaHost && s.hostReason ? '. In-browser updates are off: ' + s.hostReason : '';
       const paintUpd = () => {
         const s = upd.st;
         chk.disabled = s.phase === 'checking' || s.phase === 'installing';
         chk.hidden = false;
         if (s.phase === 'checking') { chk.textContent = 'Checking\u2026'; note.textContent = ''; }
-        else if (s.phase === 'uptodate') { chk.textContent = 'Check again'; note.textContent = 'Frost is up to date'; }
-        else if (s.phase === 'available') { chk.textContent = 'Update now'; note.textContent = 'Frost ' + s.latest + ' is available' + (s.viaHost ? '' : ' \u2014 opens the download page'); }
+        else if (s.phase === 'uptodate') { chk.textContent = 'Check again'; note.textContent = 'Frost is up to date' + offReason(s); }
+        else if (s.phase === 'available') { chk.textContent = 'Update now'; note.textContent = 'Frost ' + s.latest + ' is available' + (s.viaHost ? '' : ' \u2014 opens the download page') + offReason(s); }
         else if (s.phase === 'installing') { chk.textContent = 'Installing\u2026'; note.textContent = 'Keep Vivaldi open'; }
         else if (s.phase === 'restart') {
           note.textContent = upd.canRestart() ? 'Restart Frost to apply the update' : 'Close and reopen Vivaldi to apply the update';
