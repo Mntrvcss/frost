@@ -1455,6 +1455,8 @@
   activeChip.onclick = () => edInput()?.focus();
   activeSlot.append(activeChip);
   topTabs.addEventListener('pointerdown', startTabDrag);
+  // The current tab sits beside the address, outside topTabs. It can be dragged too.
+  activeSlot.addEventListener('pointerdown', startTabDrag);
   function middleClose(e) {
     if (e.button !== 1) return;
     const target = e.target.closest('.ocw-a-tab,.ocw-rail-tab');
@@ -2915,18 +2917,18 @@
     if (!ok && !appearanceDisposed) splitNotice('Check the tabs and workspace before trying again');
     return ok;
   }
-  function splitChoice(half = null, anchor = railToggle) {
+  function splitChoice(half = null, anchor = railToggle, side = 'right') {
     const active = splitActive();
     if (!splitEligible(active, !!half) || half && tilingOf(half)?.id !== tilingOf(active)?.id)
       return splitNotice('Start from an open web page');
     const choices = [...tabsById.values()].filter(splitCandidate);
     if (!choices.length) return splitNotice('Show another unsplit web tab in this workspace');
     openPop('split-choice', anchor, Math.min(innerWidth - 16, 316), () => {
-      const prompt = half ? 'Choose a replacement tab' : 'Choose a tab for the right side';
+      const prompt = half ? 'Choose a replacement tab' : 'Choose a tab for the ' + side + ' side';
       pop.setAttribute('aria-label', prompt);
       pop.append(h('div', 'ocw-split-prompt', prompt));
       for (const tab of choices) railItem(label(tab), host(tab), () =>
-        requestPair(active, tab, half ? 'replace' : 'right', half), AI.split);
+        requestPair(active, tab, half ? 'replace' : side, half), AI.split);
     });
     setHot(0);
   }
@@ -2986,7 +2988,10 @@
     const workspace = window.__ocwWs?.active();
     const tile = active && tilingOf(active);
     const pair = tile && groupOf([...tabsById.values()], tile);
-    const canSplit = splitEligible(active, !!tile) && splitCandidate(source);
+    // A narrow top bar may show only the current tab. Dragging it still offers the drop zones,
+    // and the dropped side then asks which tab goes there.
+    const pickLater = !tile && source.id === active?.id && [...tabsById.values()].some(splitCandidate);
+    const canSplit = splitEligible(active, !!tile) && (pickLater || splitCandidate(source));
     const abort = new AbortController();
     const state = { target, pointer, abort };
     target.setPointerCapture(pointer);
@@ -3083,7 +3088,8 @@
       }
       if (ev.type !== 'pointerup') return;
       stop();
-      if (side) requestPair(active, source, half ? 'replace' : side, half);
+      if (side && pickLater) splitChoice(null, target.isConnected ? target : railToggle, side);
+      else if (side) requestPair(active, source, half ? 'replace' : side, half);
       else if (group) {
         const match = groupsHere().find(g => g.header === group);
         if (match && tabsById.has(source.id)) assignGroup(source.id, match);
@@ -5511,7 +5517,10 @@
     const area = splitViews[0].closest('#webpage-stack > .tiled')?.getBoundingClientRect();
     const top = area ? area.top : Math.min(a.top, b.top) - 8;
     const mid = area ? (area.left + area.right) / 2 : (Math.min(a.left, b.left) + Math.max(a.right, b.right)) / 2;
-    splitEdge.style.left = splitPill.style.left = Math.round(mid) + 'px';
+    // Clamped to the window so a narrow or resized window never pushes them past an edge.
+    const clampX = (x, halfWidth) => Math.max(8 + halfWidth, Math.min(innerWidth - 8 - halfWidth, x));
+    splitEdge.style.left = Math.round(clampX(mid, 140)) + 'px';
+    splitPill.style.left = Math.round(clampX(mid, (splitPill.offsetWidth || 240) / 2)) + 'px';
     splitEdge.style.top = Math.round(top) + 'px';
     splitPill.style.top = Math.round(top + 6) + 'px';
     // Rotate button: centered on the divider; hovering the gap (plus a little slack) reveals it.
@@ -5545,8 +5554,10 @@
   uiWatch(() => {
     if (splitIds && (splitViews.length !== 2 || splitViews.some(v => !v.isConnected))) bindSplitViews();
   });
+  window.addEventListener('resize', positionSplitUi);
   disposers.push(() => {
     document.removeEventListener('pointermove', onSplitMove, true);
+    window.removeEventListener('resize', positionSplitUi);
     clearTimeout(rotIdle);
     splitResize.disconnect(); removeSplitUi(); splitIds = null; splitViews = [];
   });
@@ -7989,7 +8000,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.16';
+    const FROST_VERSION = '1.0.17';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
