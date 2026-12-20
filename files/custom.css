@@ -896,14 +896,13 @@ html:not(:has(#browser)) {
     var(--ocw-wall) center bottom / auto 80% no-repeat,
     #050608 !important;
 }
-/* Low-res wallpapers look soft when stretched: draw near native size (max 1.25x),
-   on a pure black base that matches the image's own background. */
+/* The wallpaper fills the page (cover). A light scrim and a soft centre shade keep the mark and search readable. */
 .ocw-start.ocw-has-wall {
   background:
-    linear-gradient(180deg, rgb(13 14 20 / 0.95) 0%, rgb(13 14 20 / 0.55) 34%, rgb(13 14 20 / 0.12) 60%, rgb(13 14 20 / 0.5) 100%),
-    radial-gradient(ellipse 60% 70% at 50% 72%, transparent 50%, rgb(0 0 0 / 0.9) 100%),
-    var(--ocw-wall) center bottom / auto min(80%, 520px) no-repeat,
-    #000 !important;
+    radial-gradient(ellipse 720px 300px at 50% 46%, rgb(13 14 20 / 0.28), transparent 75%),
+    linear-gradient(180deg, rgb(13 14 20 / 0.45) 0%, rgb(13 14 20 / 0.1) 35%, rgb(13 14 20 / 0.08) 65%, rgb(13 14 20 / 0.4) 100%),
+    var(--ocw-wall) center / cover no-repeat,
+    #0d0e14 !important;
 }
 /* Center the content in the free area above the wallpaper's subject. */
 .ocw-start.ocw-has-wall { align-items: center !important; }
@@ -2821,6 +2820,13 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-qw .ocw-qw-new-ic { width: auto; height: auto; background: none; color: #8a8e99; }
 .ocw-qw .ocw-qw-new-ic svg { width: 16px; height: 16px; }
 .ocw-qw .ocw-qw-new .ocw-qw-meta { padding-left: 4px; }
+/* Asleep in Switch tab: notch cut out of the 14px icon, moon inside it (centre 12px/12px). */
+.ocw-qw .ocw-qw-meta .ocw-qw-ic { position: relative; flex: none; display: grid; width: 14px; height: 14px; margin-top: 1px; font-style: normal; }
+.ocw-qw .ocw-qw-meta .ocw-qw-ic > * { margin: 0; opacity: 0.7; -webkit-mask: radial-gradient(circle at 12px 12px, transparent 6.5px, #000 7px); mask: radial-gradient(circle at 12px 12px, transparent 6.5px, #000 7px); }
+.ocw-qw .ocw-qw-meta .ocw-qw-ic::after {
+  content: ''; position: absolute; right: -3px; bottom: -3px; width: 10px; height: 10px; background: #e6e7ec;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 18 18'%3E%3Cpath d='M13.8 9.3A6 6 0 0 1 6.7 2.2a6 6 0 1 0 7.1 7.1Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
 .ocw-qw .ocw-qw-hints { flex-wrap: nowrap; justify-content: center; white-space: nowrap; gap: 14px; }
 .ocw-qw .ocw-qw-card[aria-selected="true"] .ocw-qw-hs { color: var(--og-text-3); font-weight: 400; }
 
@@ -4693,38 +4699,25 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .ocw-rail-row .ocw-dragging { opacity: .66; }
   & .ocw-rail-group.ocw-drop { outline: 2px solid var(--rail-focus); outline-offset: -2px; }
   & .ocw-split-shield { --half-ink: #acbfff; --half-on: #171921; position: fixed; z-index: 2147480000; cursor: grabbing; -webkit-app-region: no-drag; }
-  & .ocw-split-half {
-    position: absolute; top: 8px; bottom: 8px; pointer-events: none;
-    border-radius: 10px; border: 1px dashed color-mix(in srgb, var(--half-ink) 25%, transparent);
-    background: color-mix(in srgb, var(--half-ink) 5%, transparent);
-    display: grid; place-items: center;
-  }
-  & .ocw-split-half[data-hot] {
-    border: 2px solid color-mix(in srgb, var(--half-ink) 70%, transparent);
-    background: color-mix(in srgb, var(--half-ink) 16%, transparent);
-  }
-  & .ocw-split-half span {
-    display: flex; align-items: center; gap: 7px; padding: 9px 13px; border-radius: 10px;
-    background: #171921e6; color: #f3f5ffe6; box-shadow: 0 4px 18px #15162522;
-  }
+  /* Drop zones are invisible hit areas (the drag code picks one from the pointer position); the layout
+     preview is the only visual feedback while dragging. */
+  & .ocw-split-half { position: absolute; top: 8px; bottom: 8px; pointer-events: none; visibility: hidden; }
   &[data-ocw-scheme="light"] .ocw-split-shield { --half-ink: #4158c5; --half-on: #fff; }
-  & .ocw-split-half[data-hot] span { background: var(--half-ink); color: var(--half-on); }
-  & .ocw-split-half b { font: 500 13px/18px var(--og-font); }
-  & .ocw-split-half svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
   & .ocw-split-half[hidden] { display: none; }
-  /* New split: four edge bands; the hot one grows into the half it would create. */
-  & .ocw-split-shield:not([data-tiled]) .ocw-split-half {
-    &[data-side="left"], &[data-side="right"] { width: calc(22% - 12px); }
-    &[data-side="left"] { left: 8px; }
-    &[data-side="right"] { right: 8px; }
-    &[data-side="top"], &[data-side="bottom"] { left: 22%; right: 22%; height: calc(22% - 12px); }
-    &[data-side="top"] { bottom: auto; }
-    &[data-side="bottom"] { top: auto; }
-    &[data-hot][data-side="left"], &[data-hot][data-side="right"] { width: calc(50% - 12px); }
-    &[data-hot][data-side="top"], &[data-hot][data-side="bottom"] { left: 8px; right: 8px; height: calc(50% - 12px); }
-    /* Only the zone under the pointer shows; the others stay out of the way. */
-    &:not([data-hot]) { opacity: 0; }
+  & .ocw-split-preview { position: absolute; inset: 0; pointer-events: none; }
+  & .ocw-split-preview-tile {
+    position: absolute; box-sizing: border-box; border-radius: 10px;
+    border: 2px solid color-mix(in srgb, var(--half-ink) 50%, transparent);
+    background: color-mix(in srgb, var(--half-ink) 5%, transparent);
+    &[data-new] { border-color: var(--half-ink); background: color-mix(in srgb, var(--half-ink) 18%, transparent); -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 12px 40px color-mix(in srgb, var(--half-ink) 14%, transparent); }
   }
+  /* The new tile's ghost stays over the re-layout of a drop that makes a split, then fades (see handoffEnd). */
+  & .ocw-split-handoff {
+    --half-ink: #acbfff; position: fixed; z-index: 29; pointer-events: none; box-sizing: border-box; border-radius: 10px;
+    border: 2px solid var(--half-ink); background: color-mix(in srgb, var(--half-ink) 18%, transparent);
+    -webkit-backdrop-filter: blur(14px); backdrop-filter: blur(14px); box-shadow: 0 12px 40px color-mix(in srgb, var(--half-ink) 14%, transparent);
+  }
+  &[data-ocw-scheme="light"] .ocw-split-handoff { --half-ink: #4158c5; }
   & .ocw-split-prompt { font-size: 12px; color: var(--d-soft); padding: 7px 10px; }
   & .ocw-pop:has(.ocw-split-prompt) { max-height: calc(100vh - 60px); overflow-y: auto; }
   & .ocw-sp-name.ocw-sp-nofav .ocw-sp-fallback {
@@ -4735,7 +4728,10 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .ocw-split-head button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ocw-split-half, .ocw-split-half span { transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease, width 120ms ease, height 120ms ease, left 120ms ease, right 120ms ease, opacity 110ms ease; }
+  /* M6a: the preview morphs between layouts (120ms ease-out); the new tile's ghost scales in. */
+  .ocw-split-preview-tile { transition: left 120ms ease-out, top 120ms ease-out, width 120ms ease-out, height 120ms ease-out, background-color 110ms ease, border-color 110ms ease; }
+  .ocw-split-preview-tile[data-new] { animation: ocw-ghost-in 140ms ease-out; }
+  @keyframes ocw-ghost-in { from { opacity: 0; transform: scale(.96); } }
 }
 
 /* Native dialogs: keep the browser's origin, device lists, warnings, control
@@ -4765,10 +4761,12 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
     & .addressfield-popup > :not(.addressfield-popup-header,.dialog-footer,.permission-buttons) { padding-inline: 0; }
     & .addressfield-popup-header { display: flex; align-items: center; gap: 12px; padding: 0; border: 0; position: relative; }
     & .dialog-footer { padding: 0; border: 0; }
-    & .permission-icon {
-      flex: none; display: grid; place-items: center; width: 36px; height: 36px; margin: 0; border-radius: 50%;
+    /* Vivaldi also puts .permission-icon on the bell's path, so only the span is the round badge. The native
+       svg is scaled 2x and lands off-centre in the grid: pin it, unscaled, to the exact centre. */
+    & span.permission-icon {
+      position: relative; flex: none; display: block; width: 36px; height: 36px; margin: 0; padding: 0; border-radius: 50%;
       background: color-mix(in srgb, var(--fn-accent) 14%, transparent);
-      & svg { width: 16px; height: 16px; fill: var(--fn-accent); color: var(--fn-accent); }
+      & svg { position: absolute; left: 50%; top: 50%; translate: -50% -50%; scale: none !important; width: 18px !important; height: 18px !important; margin: 0 !important; padding: 0; fill: var(--fn-accent); color: var(--fn-accent); }
       & svg * { fill: var(--fn-accent); }
       &::before, &::after { display: none; }
     }
@@ -4863,33 +4861,55 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 }
 
 @keyframes ocw-wave { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
-/* Split view hover controls: a hot strip + pill on the top edge, a rotate button on the divider.
-   Only the strip, the shown pill and the shown button take pointer events; the page is never blocked otherwise. */
+/* Split view hover controls: a hot strip on the top edge reveals a chip pair on every tile (Keep only this / Remove),
+   and a swap button sits on the divider of a two-tile split. Only the strip, the shown chips and the shown button
+   take pointer events; the page is never blocked otherwise. */
 :root[data-ocw-layout] {
-  & :is(.ocw-split-edge, .ocw-split-pill, .ocw-split-rot) { position: fixed; z-index: 27; -webkit-app-region: no-drag; }
-  & .ocw-split-edge { width: 280px; height: 10px; transform: translateX(-50%); }
-  & .ocw-split-pill {
+  & :is(.ocw-split-edge, .ocw-split-handle, .ocw-split-chips, .ocw-split-rot) { position: fixed; z-index: 27; -webkit-app-region: no-drag; }
+  & .ocw-split-edge { height: 10px; }
+  /* Dot handle: a 72x28 transparent hit box at the tile's top centre (not full width, so page clicks stay free)
+     holding a 36x14 pill with three dots. The pill is invisible until the pointer is in this tile's zone (its top
+     strip or this box, data-near); clicking the pill (padded to 44x20) swaps it for the chips and dragging it moves the tile; dragging a tab hides it. */
+  & .ocw-split-handle {
+    width: 72px; height: 28px; transform: translateX(-50%); color: var(--og-text-2);
+    &[data-hide] { pointer-events: none; }
+    & .ocw-split-pill {
+      position: absolute; left: 18px; top: 6px; width: 36px; height: 14px; border-radius: 999px; box-sizing: border-box;
+      background: var(--og-panel); -webkit-backdrop-filter: var(--og-blur); backdrop-filter: var(--og-blur);
+      box-shadow: inset 0 0 0 1px rgb(255 255 255 / 0.1); opacity: 0;
+      transition: opacity 140ms ease-out, transform 140ms ease-out;
+    }
+    & .ocw-split-pill::after { content: ""; position: absolute; inset: -3px -4px; border-radius: 999px; }
+    &[data-near] .ocw-split-pill { opacity: .35; cursor: grab; }
+    &[data-near]:not([data-hide]) .ocw-split-pill:hover { opacity: .6; }
+    & .ocw-split-pill[data-drag] { cursor: grabbing; }
+    & .ocw-split-pill::before {
+      content: ""; position: absolute; left: 8px; top: 5.5px; width: 3px; height: 3px; border-radius: 50%;
+      background: currentColor; box-shadow: 7px 0 currentColor, 14px 0 currentColor;
+    }
+    &[data-hide] .ocw-split-pill { opacity: 0; transform: scale(.6); }
+  }
+  &:has(.ocw-split-shield) .ocw-split-handle { visibility: hidden; pointer-events: none; }
+  & .ocw-split-chips {
     display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px;
     background: var(--og-panel); -webkit-backdrop-filter: var(--og-blur); backdrop-filter: var(--og-blur);
+    border: 1px solid rgb(255 255 255 / 0.1);
     box-shadow: var(--og-shadow); color: var(--og-text-2); font: 500 12px/16px var(--og-font);
-    transform: translateX(-50%); opacity: 0; pointer-events: none; transition: opacity 120ms ease;
+    /* No scale: the bar opens from the pill's size with a width/height animation (growChips, M7a). */
+    transform: translateX(-50%); opacity: 0; pointer-events: none; transition: opacity 140ms ease-out;
     &[data-show] { opacity: 1; pointer-events: auto; }
-    & button {
-      display: grid; place-items: center; padding: 5px 11px; border: 0; border-radius: 999px;
+    & .ocw-split-chip {
+      display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 9px; border: 0; border-radius: 999px;
       background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer;
       &:hover { background: var(--og-row); color: var(--og-text); }
       &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
     }
-    & .ocw-split-pill-sep { width: 1px; height: 14px; background: var(--og-text-3); opacity: 0.35; }
-    /* Keep buttons: mini split glyph (the half that stays is filled) + label */
-    & button { display: inline-flex; align-items: center; gap: 7px; padding: 5px 11px 5px 9px; }
-    & button svg { width: 16px; height: 16px; flex: none; pointer-events: none; }
+    & .ocw-split-chip svg { width: 16px; height: 16px; flex: none; pointer-events: none; }
     & .ocw-split-g-frame { fill: none; stroke: currentColor; stroke-width: 1.3; }
-    & .ocw-split-g-div { stroke: currentColor; stroke-width: 1.1; opacity: 0.45; }
     & .ocw-split-g-fill { fill: currentColor; }
+    & .ocw-split-g-x { fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; }
   }
-  & .ocw-split-pill { border: 1px solid rgb(255 255 255 / 0.1); }
-  /* The half that leaves the view while a Keep button is hovered */
+  /* A tile that leaves the view while a chip is hovered or focused */
   & .ocw-split-dim {
     position: fixed; z-index: 26; pointer-events: none; border-radius: 10px;
     background: rgb(0 0 0 / 0.5); opacity: 0; transition: opacity 140ms ease;
@@ -4909,15 +4929,24 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   }
 }
 @media (prefers-reduced-motion: reduce) {
-  :root[data-ocw-layout] :is(.ocw-split-pill, .ocw-split-rot, .ocw-split-dim) { transition: none; }
+  :root[data-ocw-layout] :is(.ocw-split-rot, .ocw-split-dim) { transition: none; }
+  /* Chips and handle only fade, no scale */
+  :root[data-ocw-layout] .ocw-split-chips { transform: translateX(-50%); transition: opacity 140ms ease-out; }
+  :root[data-ocw-layout] .ocw-split-handle .ocw-split-pill { transition: opacity 140ms ease-out; }
+  :root[data-ocw-layout] .ocw-split-handle[data-hide] .ocw-split-pill { transform: none; }
 }
-:root:is(.ocw-wfs,.ocw-tab-capture,.ocw-fs) :is(.ocw-split-edge, .ocw-split-pill, .ocw-split-rot, .ocw-split-dim) { display: none; }
+:root:is(.ocw-wfs,.ocw-tab-capture,.ocw-fs) :is(.ocw-split-edge, .ocw-split-handle, .ocw-split-chips, .ocw-split-rot, .ocw-split-dim) { display: none; }
 /* Loading card: page colour plus the Frost mark (same as the boot screen), grown over the content area
    while the page re-mounts after a split exit. */
 .ocw-split-mask {
   position: fixed; z-index: 28; box-sizing: border-box; pointer-events: none; overflow: hidden;
   border-radius: 10px; background: var(--ocw-page, #0d0e14); will-change: left, top, width, height, opacity;
 }
+/* The mark shows only when a card is still up after 150 ms (data-mark); motion cards (see motionArm) and the exit card. */
+.ocw-split-mask:not([data-mark])::before, .ocw-tile-back::before { display: none; }
+.ocw-tile-cards { position: fixed; inset: 0; z-index: 28; pointer-events: none; }
+.ocw-tile-card { will-change: left, top, width, height, opacity, transform; }
+.ocw-tile-card.ocw-tile-back { border-radius: 0; }
 .ocw-split-mask::before {
   content: ""; position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
   background: var(--og-text, #fff); opacity: .9;
@@ -4927,6 +4956,16 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   .ocw-split-mask::before { animation: ocw-split-mark 1.1s ease-in-out infinite alternate; }
   @keyframes ocw-split-mark { from { opacity: .9; } to { opacity: .45; } }
 }
+
+/* Asleep tabs in the Open tabs list and the tabs panel: the icon gets a round notch cut out of it (any theme's
+   background shows through as a ring) and a moon sits in the notch. Icon 16px; notch centre 14px/14px. */
+:is(.ocw-host-activate, .ocw-rail-tab)[data-asleep] .ocw-rail-icon { position: relative; overflow: visible; }
+:is(.ocw-host-activate, .ocw-rail-tab)[data-asleep] .ocw-rail-icon > * { opacity: 0.7; -webkit-mask: radial-gradient(circle at 14px 14px, transparent 7.5px, #000 8px); mask: radial-gradient(circle at 14px 14px, transparent 7.5px, #000 8px); }
+:is(.ocw-host-activate, .ocw-rail-tab)[data-asleep] .ocw-rail-icon::after {
+  content: ''; position: absolute; right: -4px; bottom: -4px; width: 12px; height: 12px; background: var(--d-ink, currentColor);
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-1 -1 18 18'%3E%3Cpath d='M13.8 9.3A6 6 0 0 1 6.7 2.2a6 6 0 1 0 7.1 7.1Z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.ocw-rail-tab[data-asleep] .ocw-rail-name { opacity: 0.75; }
 
 /* Keep a single compact cluster. Secondary tabs share the right wing. */
 .ocw-a-count, .ocw-a-chevron, .ocw-a-stack { display: none; }
@@ -4942,6 +4981,8 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .ocw-host-activate {
     flex: 1; min-width: 0; justify-content: start; gap: 8px; padding: 0 8px;
     & > :last-child { white-space: nowrap; text-overflow: ellipsis; overflow: hidden; }
+    &[aria-current="page"] { background: var(--d-current); font-weight: 600; }
+    &[data-asleep] > :last-child { color: var(--d-soft); }
   }
   & .ocw-host-mute { flex: none; width: 32px; }
   & .ocw-host-mute[hidden] { display: none; }
@@ -5021,15 +5062,55 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .ocw-a-count:empty { display: none !important; }
   & .ocw-a-count { display: block; margin-left: 1px; color: var(--d-soft); font: 600 11px/1 var(--og-font); font-variant-numeric: tabular-nums; }
   & .ocw-a-stack:not(:empty) { display: flex; align-items: center; padding-left: 2px; }
-  /* Each icon sits on a 2px ring that repaints the pill's own tint over the page, so it works in light and dark. */
+  /* Overlapping icons: the one behind gets a round notch cut where the next one sits (like the asleep moon), so any
+     background shows through as the gap and no disc is painted. Disc 20px, step 10px: next centre 20px/10px. */
   & .ocw-a-ic {
     display: grid; place-items: center; flex: none; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%;
-    background: linear-gradient(var(--ocw-tint, var(--d-hover)), var(--ocw-tint, var(--d-hover))), var(--d-page);
     & + .ocw-a-ic { margin-left: -10px; }
+    &:not(:last-child) { -webkit-mask: radial-gradient(circle at 20px 10px, transparent 9.5px, #000 10px) !important; mask: radial-gradient(circle at 20px 10px, transparent 9.5px, #000 10px) !important; }
     &:last-child { margin-right: -2px; }
     & .ocw-rail-icon { width: 16px; height: 16px; border-radius: 50%; overflow: hidden; background: var(--d-edge); color: var(--d-ink); font: 600 9px/1 var(--og-font); }
-    & .ocw-rail-icon img { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; }
+    /* Favicons keep their own shape: the grey disc is only for letter fallbacks, never behind a real icon. */
+    & .ocw-rail-icon:has(img) { background: transparent; }
+    & .ocw-rail-icon img { width: 16px; height: 16px; object-fit: contain; }
     & .ocw-rail-icon svg { width: 12px !important; height: 12px !important; }
+  }
+  /* Split in the top bar. The same discs as the stack above, a little more spread (about 60% of a disc per step), 14px icons. */
+  & .ocw-a-split {
+    display: flex !important; align-items: center; flex: none; overflow: visible !important; pointer-events: none;
+    & .ocw-a-ic + .ocw-a-ic { margin-left: -8px; }
+    /* Step 12px and 14px icons: the notch is centred 22px/10px with a 2px gap around the next icon. */
+    /* !important: .ocw-title span clears masks in the address field. */
+    & .ocw-a-ic:not(:last-child) { -webkit-mask: radial-gradient(circle at 22px 10px, transparent 8.5px, #000 9px) !important; mask: radial-gradient(circle at 22px 10px, transparent 8.5px, #000 9px) !important; }
+    & .ocw-a-ic .ocw-rail-icon :is(img,svg) { width: 14px; height: 14px; }
+    & .ocw-a-ic .ocw-rail-icon svg { width: 12px !important; height: 12px !important; }
+    /* Dim the icon, not the disc, so the ring still cuts the overlap cleanly. */
+    & .ocw-a-ic[data-dim="true"] .ocw-rail-icon { opacity: 0.55; }
+    @media (prefers-reduced-motion: no-preference) {
+      & .ocw-a-ic .ocw-rail-icon { transition: opacity 160ms ease; }
+    }
+  }
+  /* Split active: the stack stands in for the single icon beside the address. The ring repaints the address field's tint. */
+  & .ocw-a-current .ocw-a-split .ocw-a-ic { --ocw-tint: var(--og-bar-field, var(--d-hover)); }
+  & .ocw-a-slot .ocw-a-tab[data-split] { width: auto; min-width: 28px; padding: 0 2px; }
+  & .ocw-a-tab[data-split] > :first-child:not(.ocw-a-split) { display: none; }
+  & .ocw-a-tab:not([data-split]) > .ocw-a-split { display: none !important; }
+  /* Split in the pill: one item for the whole split, a slate chain badge on the stack's bottom-right. */
+  & .ocw-a-tabs .ocw-a-slot:has(> .ocw-a-splitbtn) { width: auto; }
+  & .ocw-a-tabs .ocw-a-slot .ocw-a-tab.ocw-a-splitbtn {
+    position: relative; width: auto; min-width: 27px; padding: 0 7px 0 3px;
+    /* The badge cuts its own notch out of the stack (no painted ring); --ocw-link-x/y is its centre in the stack. */
+    & > .ocw-a-split {
+      display: flex !important; width: auto; height: auto;
+      -webkit-mask: radial-gradient(circle at var(--ocw-link-x) var(--ocw-link-y), transparent 6.5px, #000 7px); mask: radial-gradient(circle at var(--ocw-link-x) var(--ocw-link-y), transparent 6.5px, #000 7px);
+    }
+    --ocw-link-x: calc(100% + 1px); --ocw-link-y: calc(100% - 5px);
+    & .ocw-a-link {
+      position: absolute; right: 0; bottom: 3px; display: grid; place-items: center; box-sizing: border-box;
+      width: 12px; height: 12px; border-radius: 50%; border: 1.5px solid transparent; pointer-events: none;
+      background: #3d4663 padding-box;
+      & svg { width: 7px; height: 7px; fill: none; stroke: #fff; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+    }
   }
   & .ocw-host-stack {
     display: flex; align-items: center; flex: none; position: relative; justify-content: end;
@@ -5826,8 +5907,9 @@ body.ocw-intro-flight:not(:has(.webpageview.active .ocw-home-mark svg)) .ocw-int
   }
   & .ocw-start.ocw-has-wall {
     background:
-      linear-gradient(180deg, rgb(238 241 246 / 0.94) 0%, rgb(238 241 246 / 0.6) 34%, rgb(238 241 246 / 0.15) 60%, rgb(238 241 246 / 0.5) 100%),
-      var(--ocw-wall) center bottom / auto min(80%, 520px) no-repeat,
+      radial-gradient(ellipse 720px 300px at 50% 46%, rgb(238 241 246 / 0.32), transparent 75%),
+      linear-gradient(180deg, rgb(238 241 246 / 0.45) 0%, rgb(238 241 246 / 0.1) 35%, rgb(238 241 246 / 0.08) 65%, rgb(238 241 246 / 0.4) 100%),
+      var(--ocw-wall) center / cover no-repeat,
       #eef1f6 !important;
   }
   & .ocw-start.ocw-has-wall::before { background: transparent; }

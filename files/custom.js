@@ -24,7 +24,7 @@
 (() => { try { return (() => {
   if (window.__ocwCleanup) window.__ocwCleanup();
   // Remove leftovers from a run that failed before it could register its cleanup.
-  document.querySelectorAll('.ocw-dots, .ocw-sep, .ocw-winctl, .ocw-hot-zone, .ocw-switcher, .ocw-start, .ocw-title, .ocw-load, .ocw-dl, .ocw-dl-bubble, .ocw-more, .ocw-shield, .ocw-pop, .ocw-split-head, .ocw-split-edge, .ocw-split-pill, .ocw-split-rot, .ocw-sp-pick, .ocw-qs, .ocw-qw, .ocw-qw-catch, .ocw-ed-dd, .ocw-ed-ic, .ocw-ed-right, .ocw-num, .ocw-us-toast, .ocw-us-strip, .ocw-us-dim, .ocw-us-edwrap').forEach(e => e.remove());
+  document.querySelectorAll('.ocw-dots, .ocw-sep, .ocw-winctl, .ocw-hot-zone, .ocw-switcher, .ocw-start, .ocw-title, .ocw-load, .ocw-dl, .ocw-dl-bubble, .ocw-more, .ocw-shield, .ocw-pop, .ocw-split-head, .ocw-split-edge, .ocw-split-handle, .ocw-split-handoff, .ocw-tile-cards, .ocw-split-chips, .ocw-split-dim, .ocw-split-rot, .ocw-sp-pick, .ocw-qs, .ocw-qw, .ocw-qw-catch, .ocw-ed-dd, .ocw-ed-ic, .ocw-ed-right, .ocw-num, .ocw-us-toast, .ocw-us-strip, .ocw-us-dim, .ocw-us-edwrap').forEach(e => e.remove());
   const disposers = [];
   // Vivaldi's own internal views (its UI document, panels) stay out of tab lists; real extension
   // pages such as Frost Helper's options are ordinary tabs and need a name and a close button.
@@ -511,6 +511,7 @@
         for (const m of members) { placed.add(m.id); pages.push(m); }
       }
       shownIds = new Set(pages.map(t => t.id));
+      healSplitOrphans(tabs);
       if (!topLayout() || peeking()) renderRail(pages);
       mountStart();
       const active = pages.find(t => t.active);
@@ -533,7 +534,8 @@
     });
   }
 
-  const events = ['onCreated', 'onRemoved', 'onActivated', 'onMoved', 'onAttached', 'onDetached'];
+  // A discarded tab comes back under a new id (onReplaced), so the bar re-reads its tabs then too.
+  const events = ['onCreated', 'onRemoved', 'onActivated', 'onMoved', 'onAttached', 'onDetached', 'onReplaced'];
   const onTabs = (first, info) => {
     // Events are profile-wide. A move between windows has a detach AND an
     // attach event, each naming the affected window. Keep unknown shapes.
@@ -556,6 +558,8 @@
       if (topLayout() && tabsById.has(info.tabId) && activeChip.dataset.id !== String(info.tabId)) {
         activeSlot.dataset.id = activeChip.dataset.id = info.tabId;
         syncTopTab(activeChip);
+        // Moving focus inside the split only reorders its stack, so nothing seems to jump to the other side.
+        if (activeSplitIds.includes(info.tabId)) syncActiveSplit(info.tabId);
       }
     } catch { /* top bar not built yet */ }
   };
@@ -614,15 +618,17 @@
       if (row) syncRailRow(row, tab);
       if (tab.active) {
         renderTitle(tab);
-        if (topLayout()) syncTopTab(activeChip);
+        if (topLayout()) { syncTopTab(activeChip); if (activeSplitIds.length) syncActiveSplit(); }
       }
+      if (topLayout() && activeSplitIds.includes(id)) syncActiveSplit();
     }
     const soundPages = updateSound && [...shownIds].map(id => tabsById.get(id)).filter(Boolean);
     if (topLayout()) {
       if (updateSound && !splitDrag)
         syncTopTabs(soundPages);
       else for (const b of topTabs.children) {
-        if (b.members && b.members.some(id => ids.includes(id))) syncHostStack(b);
+        if (b.splitIds) { if (b.splitIds.some(id => ids.includes(id))) syncSplitSlot(b); }
+        else if (b.members && b.members.some(id => ids.includes(id))) syncHostStack(b);
         else if (ids.includes(Number(b.dataset.id))) syncTopTab(b.firstChild);
       }
     }
@@ -1452,6 +1458,11 @@
   activeChip.type = 'button';
   activeChip.setAttribute('aria-current', 'page');
   activeChip.append(h('span', 'ocw-rail-icon'));
+  // Split active: the split's tabs as one overlapped stack here, the focused tile in front (CSS hides the single icon).
+  const activeSplit = h('span', 'ocw-a-split');
+  activeSplit.setAttribute('role', 'img');
+  activeChip.append(activeSplit);
+  let activeSplitIds = []; // members of the active tab's split, in tile order; empty when it is not in a split
   activeChip.onclick = () => edInput()?.focus();
   activeSlot.append(activeChip);
   topTabs.addEventListener('pointerdown', startTabDrag);
@@ -1592,8 +1603,8 @@
       show.title = show.lastChild.textContent = name;
       show.setAttribute('aria-label', t.discarded ? 'Asleep: ' + name : name);
       show.setAttribute('aria-current', t.active ? 'page' : 'false');
-      if (t.active) show.append(Object.assign(h('small'), { textContent: 'Current' }));
-      else if (t.discarded) show.append(Object.assign(h('small'), { textContent: 'Asleep' }));
+      // Asleep: dimmed favicon with a moon badge (CSS). Current: highlighted row via aria-current.
+      show.toggleAttribute('data-asleep', !t.active && !!t.discarded);
       syncTabIcon(show.firstChild, t, url, name);
       const muted = !!t.mutedInfo?.muted;
       mute.hidden = !(t.audible || muted); // the sound control only exists for tabs that make sound
@@ -1656,20 +1667,115 @@
   const resizeTabs = () => { if (topLayout() && capacity !== tabCapacity()) render(); };
   window.addEventListener('resize', resizeTabs);
   disposers.push(() => { window.removeEventListener('resize', resizeTabs); plusTab.remove(); });
+  function tabName(tab) {
+    const url = tab.pendingUrl || tab.url || '';
+    return isNativeSettings(url) ? 'Settings' : START_RE.test(url) ? 'Start Page' : previewText(tab, url).fullName;
+  }
+  // Short names (the site, not the page title) keep the label readable.
+  const splitLabel = tabs => 'Split view: ' + tabs.map(t => previewText(t, t.pendingUrl || t.url || '').domain.replace(/^www\./, '') || tabName(t)).join(', ');
+  // One J2 disc per tab, keyed by tab id. focusId set: that tab goes last (in front), the others are dimmed.
+  function syncSplitDiscs(box, tabs, focusId = null) {
+    const old = new Map([...box.children].map(w => [w.dataset.id, w]));
+    tabs.forEach((t, i) => {
+      let w = old.get(String(t.id));
+      if (!w) {
+        w = h('span', 'ocw-a-ic');
+        w.dataset.id = t.id;
+        w.append(h('span', 'ocw-rail-icon'));
+      }
+      old.delete(String(t.id));
+      syncTabIcon(w.firstChild, t, t.pendingUrl || t.url || '', tabName(t));
+      const dim = String(focusId != null && t.id !== focusId);
+      if (w.dataset.dim !== dim) w.dataset.dim = dim;
+      if (w !== box.children[i]) box.insertBefore(w, box.children[i] || null);
+    });
+    for (const w of old.values()) w.remove();
+  }
+  function syncActiveSplit(focusId = Number(activeChip.dataset.id)) {
+    const tabs = activeSplitIds.map(id => tabsById.get(id)).filter(Boolean);
+    if (tabs.length < 2 || !tabs.some(t => t.id === focusId)) {
+      delete activeChip.dataset.split;
+      activeSplit.replaceChildren();
+      activeSplit.removeAttribute('aria-label');
+      return;
+    }
+    const label = splitLabel(tabs);
+    syncSplitDiscs(activeSplit, [...tabs.filter(t => t.id !== focusId), tabs.find(t => t.id === focusId)], focusId);
+    activeChip.dataset.split = '';
+    activeChip.title = label;
+    activeChip.setAttribute('aria-label', 'Edit address: ' + tabName(tabsById.get(focusId)) + '. ' + label);
+    activeSplit.setAttribute('aria-label', label);
+  }
+  const SPLIT_LINK = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 17H7A5 5 0 0 1 7 7h2"/><path d="M15 7h2a5 5 0 1 1 0 10h-2"/><path d="M8 12h8"/></svg>';
+  // A split that is not the active tab: one pill item, the members' discs plus a chain badge.
+  function makeSplitSlot() {
+    const slot = h('div', 'ocw-a-slot');
+    const b = h('button', 'ocw-a-tab ocw-a-splitbtn');
+    b.type = 'button';
+    b.append(h('span', 'ocw-a-split'), h('span', 'ocw-a-link', SPLIT_LINK));
+    b.firstChild.setAttribute('aria-hidden', 'true');
+    b.lastChild.setAttribute('aria-hidden', 'true');
+    // Open the most recently focused member, else the first.
+    b.onclick = () => {
+      const tabs = (slot.splitIds || []).map(id => tabsById.get(id)).filter(Boolean);
+      if (!tabs.length) return;
+      const best = tabs.reduce((a, t) => (t.lastAccessed || 0) > (a.lastAccessed || 0) ? t : a, tabs[0]);
+      chrome.tabs.update(best.id, { active: true });
+    };
+    slot.append(b);
+    return slot;
+  }
+  function syncSplitSlot(slot) {
+    const tabs = slot.splitIds.map(id => tabsById.get(id)).filter(Boolean);
+    if (tabs.length < 2) return;
+    const b = slot.firstElementChild, label = splitLabel(tabs);
+    if (b.title !== label) { b.title = label; b.setAttribute('aria-label', label); }
+    syncSplitDiscs(b.firstChild, tabs);
+  }
   function syncTopTabs(pages) {
     const current = pages.find(t => t.active);
+    // Live splits: a split whose tabs are all still here and in one workspace (same rule as the exit pill).
+    const allTabs = [...tabsById.values()], liveSplit = new Map();
+    const splitOf = t => {
+      const g = tilingOf(t);
+      if (!g) return '';
+      if (!liveSplit.has(g.id)) liveSplit.set(g.id, !broken(groupOf(allTabs, g)));
+      return liveSplit.get(g.id) ? g.id : '';
+    };
+    const currentSplit = current && splitOf(current);
+    activeSplitIds = currentSplit ? groupOf(pages, tilingOf(current)).map(t => t.id) : [];
+    if (activeSplitIds.length < 2) activeSplitIds = [];
     if (current) {
       if (activeSlot.dataset.id !== String(current.id)) activeSlot.dataset.id = activeChip.dataset.id = current.id;
       syncTopTab(activeChip);
+      syncActiveSplit(current.id);
     } else {
       activeSlot.remove();
       railTitle = null;
     }
     capacity = tabCapacity();
-    const visible = pages.filter(t => !t.active && topTabVisible(t));
+    // The active split's tabs live in the stack beside the address; they are never repeated in the pill.
+    const inActive = new Set(activeSplitIds);
+    const visible = pages.filter(t => !t.active && !inActive.has(t.id) && topTabVisible(t));
+    // Other splits become one item each, placed where their first visible member sits.
+    const splitsById = new Map();
+    for (const t of visible) {
+      const id = splitOf(t);
+      if (id) splitsById.set(id, [...(splitsById.get(id) || []), t]);
+    }
+    const order = new Map(visible.map((t, i) => [t.id, i]));
+    const splitItems = [];
+    const inSplit = new Set();
+    for (const [id, tabs] of splitsById) {
+      if (tabs.length < 2) continue;
+      tabs.sort((a, b) => tilingOf(a).index - tilingOf(b).index);
+      for (const t of tabs) inSplit.add(t.id);
+      splitItems.push({ split: true, key: 'split:' + id, tabs, at: Math.min(...tabs.map(t => order.get(t.id))) });
+    }
     const groups = new Map();
     const singles = [];
     for (const t of visible) {
+      if (inSplit.has(t.id)) continue;
       const key = hostKey(t);
       if (!key) { singles.push(t); continue; }
       if (!groups.has(key)) groups.set(key, []);
@@ -1690,9 +1796,23 @@
     }
     // Preserve keyboard focus and promote a sounding singleton into the free slot.
     const focus = document.activeElement?.closest('.ocw-a-slot')?.dataset.id;
-    const priority = t => String(t.id) === focus ? 2 : sounding(t) ? 1 : 0;
+    // A split item takes the place of its first member among the singles.
+    for (const item of splitItems) {
+      const at = singles.findIndex(t => order.get(t.id) > item.at);
+      singles.splice(at < 0 ? singles.length : at, 0, item);
+    }
+    const priority = t => (t.split ? t.key === focus : String(t.id) === focus) ? 2 : (t.split ? t.tabs.some(sounding) : sounding(t)) ? 1 : 0;
     const strip = singles.sort((a,b) => priority(b) - priority(a)).slice(0, capacity - live.size);
     for (const t of strip) {
+      if (t.split) {
+        const slot = old.get(t.key) || makeSplitSlot();
+        if (slot.dataset.id !== t.key) slot.dataset.id = t.key;
+        slot.splitIds = t.tabs.map(x => x.id);
+        syncSplitSlot(slot);
+        if (slot !== topTabs.children[live.size]) topTabs.insertBefore(slot, topTabs.children[live.size] || null);
+        live.add(slot);
+        continue;
+      }
       let slot = old.get(String(t.id));
       let b = slot?.firstElementChild;
       if (!slot) {
@@ -1716,8 +1836,8 @@
     if (topTabs.lastChild !== railToggle) topTabs.append(railToggle);
     topTabs.classList.toggle('ocw-only-tab', pages.length < 2);
     // The pill counts only tabs that have no favicon slot of their own ("×N" stacks count as shown).
-    const shownHere = new Set(current ? [current.id] : []);
-    for (const t of strip) shownHere.add(t.id);
+    const shownHere = new Set(current ? [current.id, ...activeSplitIds] : []);
+    for (const t of strip) for (const x of t.split ? t.tabs : [t]) shownHere.add(x.id);
     for (const s of live) for (const id of s.members || []) shownHere.add(id);
     // Hidden tabs, most recently used first; the first three lend their favicons to the pill.
     const hidden = pages.filter(t => !shownHere.has(t.id)).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
@@ -2830,13 +2950,17 @@
   let railSplitPending = false;
   const splitActive = () => [...tabsById.values()].find(t => t.active);
   const splitNotice = title => window.__ocwSites?.toast({ title, ttl: 3400 });
+  // A split holds 2 to 4 tabs: web pages and Settings. The Start Page is left out on purpose: Frost's Start Page is
+  // one stateful element, so a split could only show it in one tile and Vivaldi's native page in the others.
+  const MAX_TILES = 4;
+  const splitPage = t => !!webUrl(t.url) || isNativeSettings(t.url);
   function splitEligible(t, tiled = false) {
     const ws = window.__ocwWs;
-    if (!ws || !t || t.windowId !== windowId || t.hidden || t.pendingUrl || !webUrl(t.url) ||
+    if (!ws || !t || t.windowId !== windowId || t.hidden || t.pendingUrl || !splitPage(t) ||
         ws.other(t) || ws.wsOf(t) !== ws.active() || !window.__ocwWsShow?.(t)) return false;
     try {
       const meta = JSON.parse(t.vivExtData);
-      return stableUuid(meta.ext_id) && (tiled ? !!meta.tiling?.id : !meta.tiling);
+      return stableUuid(meta.ext_id) && (tiled ? !!liveTile(t) : !liveTile(t));
     } catch { return false; }
   }
   function splitCandidate(t) {
@@ -2850,46 +2974,563 @@
   const tileKey = value => JSON.stringify(value, Object.keys(value || {}).sort());
   function sameSplitTab(t, old) {
     return t && old && t.id === old.id && t.active === old.active && t.url === old.url &&
-      memberKey(t) === memberKey(old) && tileKey(tilingOf(t)) === tileKey(tilingOf(old)) && splitEligible(t, !!tilingOf(old));
+      memberKey(t) === memberKey(old) && tileKey(liveTile(t)) === tileKey(liveTile(old)) && splitEligible(t, !!liveTile(old));
   }
-  // Pair writes are not atomic. Restore only our own unchanged values after partial failure.
-  async function changePair(active, source, side, half) {
+  // A tab can keep its split mark after its partner is gone (closed, or moved to another window or
+  // workspace). Such a tab
+  // offers "Exit split view" that cannot work and cannot start a new split. Clear the mark once it has
+  // stayed alone for a while, so a split still being written (by us or by Vivaldi) is left alone.
+  let orphanTimer = 0;
+  // The split mark only counts while its pair is intact; a broken mark is treated as no split at all.
+  function liveTile(t) {
+    const g = tilingOf(t);
+    return g && !broken(groupOf([...tabsById.values()], g)) ? g : null;
+  }
+  // Broken: fewer than two tabs left, or tabs from different workspaces. Groups over MAX_TILES are not ours: left alone.
+  const broken = members => {
+    if (members.length < 2) return true;
+    const ws = window.__ocwWs;
+    return members.length <= MAX_TILES && !!ws && members.some(m => ws.wsOf(m) !== ws.wsOf(members[0]));
+  };
+  function healSplitOrphans(tabs) {
+    const count = new Map();
+    for (const t of tabs) { const g = tilingOf(t); if (g) count.set(g.id, [...(count.get(g.id) || []), t]); }
+    if (![...count.values()].some(broken) || orphanTimer) return;
+    orphanTimer = setTimeout(async () => {
+      orphanTimer = 0;
+      if (railSplitPending || appearanceDisposed || windowId == null) return;
+      try {
+        const now = await queryTabs();
+        const seen = new Map();
+        for (const t of now) { const g = tilingOf(t); if (g) seen.set(g.id, [...(seen.get(g.id) || []), t]); }
+        for (const [, members] of seen) {
+          if (!broken(members) || railSplitPending) continue;
+          for (const t of members) {
+            let meta = {};
+            try { meta = JSON.parse(t.vivExtData || '{}') || {}; } catch { /* keep empty */ }
+            await nativeCall(chrome.tabs, 'update', t.id, { vivExtData: JSON.stringify({ ...meta, tiling: null }) });
+          }
+        }
+      } catch { /* the next render tries again */ }
+    }, 2500);
+  }
+  disposers.push(() => clearTimeout(orphanTimer));
+  // Every change of membership or layout rewrites the whole group at once under a fresh id: Vivaldi caches the
+  // mosaic per tiling id and rebuilds it only on a size change, so member-by-member writes tile wrongly.
+  // Indexes follow display order (0 = left/top).
+  const regroup = (list, layout) => {
+    const id = crypto.randomUUID();
+    return list.map((t, index) => [t, { layout, type: 'selection', id, index }]);
+  };
+  // 2 tiles take the layout the caller chose; 3 keep their orientation; 4 are a 2x2 grid.
+  const groupLayout = (n, tg) => n >= MAX_TILES ? 'grid' : isStacked(tg) ? 'column' : 'row';
+  // Rotating flips side by side and stacked; four tiles toggle between the grid and a row.
+  const rotatedLayout = (tg, n) => n >= MAX_TILES ? (tg?.layout === 'grid' ? 'row' : 'grid') : flipLayout(tg);
+
+  // Adaptive layouts. A layout is an n-ary tree: a leaf is a tab id (or a stand-in id for the tile being added) and a
+  // node is { dir: 'row' | 'column', kids }; 'row' puts its kids side by side, 'column' stacks them, and kids share
+  // the space equally. Vivaldi stores a binary tree per tiling id and the mosaic component applies it live.
+  const flatTree = node => {
+    if (typeof node !== 'object') return node;
+    const kids = [];
+    for (const k of node.kids.map(flatTree)) {
+      if (typeof k === 'object' && k.dir === node.dir) kids.push(...k.kids); else kids.push(k);
+    }
+    return kids.length === 1 ? kids[0] : { dir: node.dir, kids };
+  };
+  const treeLeaves = node => typeof node === 'object' ? node.kids.flatMap(treeLeaves) : [node];
+  // Shape signature: R(...) is a row, C(...) a column, L a tile. Example: R(L,C(L,L)) = one tile left, two stacked right.
+  const treeSig = node => typeof node === 'object' ? (node.dir === 'row' ? 'R(' : 'C(') + node.kids.map(treeSig).join(',') + ')' : 'L';
+  const GRID_SIGS = ['C(R(L,L),R(L,L))', 'R(C(L,L),C(L,L))'];
+  // The only shapes a split may take, by tile count: no L-shapes, no brick, no four rows.
+  const SPLIT_SHAPES = {
+    2: ['R(L,L)', 'C(L,L)'],
+    3: ['R(L,L,L)', 'C(L,L,L)', 'R(L,C(L,L))', 'R(C(L,L),L)', 'C(L,R(L,L))', 'C(R(L,L),L)'],
+    4: [...GRID_SIGS, 'R(L,L,L,L)', 'R(L,C(L,L,L))', 'C(L,R(L,L,L))', 'R(C(L,L,L),L)'],
+  };
+  // Without the mosaic component only the layouts Vivaldi draws by itself are possible.
+  const PLAIN_SHAPES = ['R(L,L)', 'C(L,L)', 'R(L,L,L)', 'C(L,L,L)', ...GRID_SIGS, 'R(L,L,L,L)'];
+  const shapeAllowed = (tree, plainOnly = false) => {
+    const sig = treeSig(tree), n = treeLeaves(tree).length;
+    return !!SPLIT_SHAPES[n]?.includes(sig) && (!plainOnly || PLAIN_SHAPES.includes(sig));
+  };
+  const SIDE_DIR = { left: 'row', right: 'row', top: 'column', bottom: 'column' };
+  const SIDE_FIRST = { left: true, top: true };
+  const mapLeaf = (node, id, fn) => typeof node === 'object'
+    ? { dir: node.dir, kids: node.kids.map(k => mapLeaf(k, id, fn)) } : node === id ? fn(node) : node;
+  const dropLeaf = (node, id) => {
+    if (typeof node !== 'object') return node === id ? null : node;
+    const kids = node.kids.map(k => dropLeaf(k, id)).filter(k => k != null);
+    return kids.length ? { dir: node.dir, kids } : null;
+  };
+  // op: { kind: 'split', tile, side, add } splits one tile; { kind: 'edge', side, add } adds a full-height or
+  // full-width tile; { kind: 'remove', tile } drops a tile and collapses its parent.
+  function editTree(tree, op) {
+    let next = null;
+    if (op.kind === 'split') {
+      next = mapLeaf(tree, op.tile, leaf => ({ dir: SIDE_DIR[op.side], kids: SIDE_FIRST[op.side] ? [op.add, leaf] : [leaf, op.add] }));
+    } else if (op.kind === 'edge') next = { dir: SIDE_DIR[op.side], kids: SIDE_FIRST[op.side] ? [op.add, tree] : [tree, op.add] };
+    else if (op.kind === 'remove') next = dropLeaf(tree, op.tile);
+    return next == null ? null : flatTree(next);
+  }
+  const uniformTree = (ids, layout) => layout === 'grid' && ids.length >= 4
+    ? { dir: 'column', kids: [{ dir: 'row', kids: ids.slice(0, 2) }, { dir: 'row', kids: ids.slice(2) }] }
+    : { dir: layout === 'column' ? 'column' : 'row', kids: ids };
+  function fromBinary(node, byIndex) {
+    if (typeof node === 'number') return byIndex.has(node) ? byIndex.get(node) : null;
+    if (!node || (node.direction !== 'row' && node.direction !== 'column')) return null;
+    const a = fromBinary(node.first, byIndex), b = fromBinary(node.second, byIndex);
+    return a == null || b == null ? null : flatTree({ dir: node.direction, kids: [a, b] });
+  }
+  // The mosaic component of Vivaldi's tiled view. It is found by its onMosaicLayoutChange method: the code is minified,
+  // so neither its name nor its depth in the React tree can be relied on.
+  function findMosaic() {
+    try {
+      const el = document.querySelector('#webpage-stack > .tiled.visible');
+      const key = el && Object.keys(el).find(k => k.startsWith('__reactFiber'));
+      let fiber = key && el[key];
+      for (let i = 0; fiber && i < 80; i++, fiber = fiber.return) {
+        if (typeof fiber.stateNode?.onMosaicLayoutChange === 'function') return fiber.stateNode;
+      }
+    } catch { /* no mosaic: layouts stay uniform */ }
+    return null;
+  }
+  // The layout of a live group: Vivaldi's stored tree when it matches the tiles, else the uniform one for its layout.
+  function currentTree(members, tg) {
+    try {
+      const byIndex = new Map(members.map(t => [tilingOf(t).index, t.id]));
+      const raw = findMosaic()?.state?.tiles?.[tg.id];
+      const tree = raw && fromBinary(raw, byIndex);
+      const leaves = tree == null ? [] : treeLeaves(tree);
+      if (leaves.length === members.length && new Set(leaves).size === members.length) return tree;
+    } catch { /* uniform below */ }
+    return uniformTree(members.map(t => t.id), tg.layout);
+  }
+  // Leaves are numbered in order (left to right, top to bottom): Vivaldi only uses a stored tree when its rightmost
+  // leaf + 1 equals the tile count. `splitPercentage` shares the space equally among the kids of a node.
+  function toBinary(node, indexOf) {
+    if (typeof node !== 'object') return indexOf.get(node);
+    const kids = node.kids.map(k => toBinary(k, indexOf));
+    const chain = i => i === kids.length - 1 ? kids[i]
+      : { direction: node.dir, first: kids[i], second: chain(i + 1), splitPercentage: Math.round(10000 / (kids.length - i)) / 100 };
+    return chain(0);
+  }
+  function treeRects(node, box, out = []) {
+    if (typeof node !== 'object') { out.push({ id: node, ...box }); return out; }
+    const m = node.kids.length, row = node.dir === 'row';
+    node.kids.forEach((k, i) => treeRects(k, row
+      ? { left: box.left + box.width * i / m, top: box.top, width: box.width / m, height: box.height }
+      : { left: box.left, top: box.top + box.height * i / m, width: box.width, height: box.height / m }, out));
+    return out;
+  }
+  // The tabs in leaf order, the layout name to write and the binary tree to apply (null when Vivaldi's own uniform
+  // row or column is already right). A removal that leaves a shape outside the allowed set falls back to the uniform layout.
+  function planTiles(members, tg, op, extra) {
+    const plainOnly = !findMosaic();
+    const next = editTree(currentTree(members, tg), op);
+    const ok = next && shapeAllowed(next, plainOnly);
+    if (!ok && op.kind === 'remove') {
+      const rest = members.filter(t => t.id !== op.tile);
+      return { list: rest, layout: groupLayout(rest.length, tg), tree: null };
+    }
+    if (!ok) return null;
+    return planOf(next, new Map([...members, ...(extra ? [extra] : [])].map(t => [t.id, t])));
+  }
+  function planOf(next, byId) {
+    const list = treeLeaves(next).map(id => byId.get(id));
+    if (list.some(t => !t)) return null;
+    const sig = treeSig(next);
+    return {
+      next, list, layout: GRID_SIGS.includes(sig) ? 'grid' : next.dir,
+      tree: /^[RC]\((L,)+L\)$/.test(sig) ? null : toBinary(next, new Map(list.map((t, i) => [t.id, i]))),
+    };
+  }
+  // Moves one tile of a live group: kind 'replace' swaps it with `targetId`; 'split' puts it beside `targetId` on `side`;
+  // 'edge' makes it a full-height or full-width tile at that side of the group. The source leaf is removed first, then
+  // inserted. Returns { noop: true } when the result equals the current layout, null when the shape is not allowed.
+  function planMove(members, tg, srcId, kind, targetId, side) {
+    if (!members.some(t => t.id === srcId) || (kind !== 'edge' && !members.some(t => t.id === targetId))) return null;
+    if (kind !== 'edge' && targetId === srcId) return { noop: true };
+    const cur = currentTree(members, tg);
+    let next;
+    if (kind === 'replace') {
+      const swap = n => typeof n === 'object' ? { dir: n.dir, kids: n.kids.map(swap) } : n === srcId ? targetId : n === targetId ? srcId : n;
+      next = swap(cur);
+    } else {
+      const rest = flatTree(dropLeaf(cur, srcId));
+      next = rest && editTree(rest, kind === 'edge' ? { kind: 'edge', side, add: srcId } : { kind: 'split', tile: targetId, side, add: srcId });
+    }
+    if (!next || !shapeAllowed(next, !findMosaic())) return null;
+    if (JSON.stringify(next) === JSON.stringify(cur)) return { noop: true };
+    return planOf(next, new Map(members.map(t => [t.id, t])));
+  }
+  // ---- Split motion ---------------------------------------------------------
+  // Vivaldi's mosaic lays the tiles out itself, so a layout change cannot be animated in place. Frost remembers where
+  // every page view was (FLIP) and, as soon as the new layout shows up (checked every frame, before it is painted),
+  // plays each view from its old rect to the new one with a transform; transform, clip-path and opacity move the
+  // guest page too. Views are keyed by tab id: the mosaic may remount them. Nothing here waits for or changes the
+  // tiling write, animations leave no fill or inline style behind (except while a tile is carried), and a new change
+  // cancels the running ones first. Reduced motion turns every move into a short fade.
+  const TILE_EASE = 'cubic-bezier(.2,.8,.2,1)';
+  const tileAnims = new Map();   // page view -> its running transform animation (rect math undoes it)
+  const looseAnims = new Set();  // other tile animations: wipes, fades
+  let flip = null, flipRaf = 0, carrying = false;  // carrying: a tile is lifted, its rect is not the layout's
+  const motionOff = () => gaming || matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const motionBusy = () => tileAnims.size > 0 || looseAnims.size > 0;
+  const boxOf = (l, t, w, ht) => ({ left: l, top: t, width: w, height: ht, right: l + w, bottom: t + ht });
+  const moved = (a, b) => ['left', 'top', 'width', 'height'].some(k => Math.abs(a[k] - b[k]) > 0.5);
+  // `vis` is where the view is drawn now; `nat` is where the layout puts it (our own transform undone; its origin is top left).
+  function viewBox(v) {
+    const r = v.getBoundingClientRect(), vis = boxOf(r.left, r.top, r.width, r.height);
+    if (!tileAnims.has(v)) return { nat: vis, vis, m: null };
+    const m = new DOMMatrix(getComputedStyle(v).transform);
+    m.a ||= 1; m.d ||= 1;
+    return { vis, m, nat: boxOf(r.left - m.e, r.top - m.f, r.width / m.a, r.height / m.d) };
+  }
+  // The visible page views by tab id: the tiles of a split, or the lone page.
+  function motionViews() {
+    const out = new Map();
+    for (const v of document.querySelectorAll(SPLIT_VIEW + ', #webpage-stack .webpageview.active.visible:not(.internal,.tiled)[data-id]')) out.set(v.dataset.id, v);
+    return out;
+  }
+  function snapViews() {
+    const vis = new Map(), nat = new Map();
+    for (const [id, v] of motionViews()) {
+      const b = viewBox(v);
+      if (b.nat.width < 2 || b.nat.height < 2) continue;
+      vis.set(id, b.vis); nat.set(id, b.nat);
+    }
+    return { vis, nat };
+  }
+  function trackAnim(a, hold) {
+    const end = () => {
+      looseAnims.delete(a);
+      if (!hold) for (const [v, x] of tileAnims) if (x === a) tileAnims.delete(v);
+      if (!motionBusy()) schedulePosition(true);
+    };
+    a.finished.then(end, end);
+  }
+  function cancelTileAnims() {
+    for (const a of [...tileAnims.values(), ...looseAnims]) a.cancel();
+    tileAnims.clear(); looseAnims.clear();
+  }
+  // Tile changes are played by cards, not by the pages: Vivaldi remounts the views on every tiling change and draws
+  // them black until each guest repaints, so moving the live views plays inside that freeze. Before the write a card
+  // in the page colour (the split loading mask's look) covers each visible tile; once the new layout shows up the cards
+  // glide from the old rects to the new ones (a new tile's card wipes in, a removed tile's card fades and shrinks)
+  // while the live views stay still underneath. The cards go away once the motion has ended, the compositor paints
+  // normally again (two frames under 30 ms) and the guests have had ~120 ms to repaint, with a 1.5 s cap. The snowflake
+  // mark only appears when the cards are still up after 150 ms. Reduced motion and gaming mode: cover and fade, no motion.
+  // kind: 'create' (the lone page makes room for the new tab on side `o.enter`), 'add' (a tile joins on `o.enter`),
+  // 'remove' or 'move' (a carried tile lands). `o.ghost`: a hand-off ghost already covers the new tile. `o.nat` replaces
+  // the remembered layout rects; `o.settle` runs once the cards cover the tiles (it drops the lift and the live reflow).
+  // CARD_MIN: Vivaldi keeps a remounted webview black for up to ~350 ms after the layout lands, and the UI frames stay
+  // smooth meanwhile, so a calm frame rate alone releases too early.
+  const CARD_HOLD = 120, CARD_MIN = 450, CARD_CAP = 1500, MARK_MS = 150, CALM_MS = 30;
+  let cardLayer = null, ghostUp = false;  // ghostUp: a hand-off ghost already covers the new tile
+  const px4 = r => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+  const rectOf = el => { const cs = getComputedStyle(el); return boxOf(parseFloat(cs.left), parseFloat(cs.top), parseFloat(cs.width), parseFloat(cs.height)); };
+  function cardEl(f, r, cls = '') {
+    const el = h('div', 'ocw-split-mask ocw-tile-card' + cls);
+    Object.assign(el.style, px4(r));
+    if (f.mark) el.setAttribute('data-mark', '');
+    // A layer that is no longer in the document (removed by something else) is never reused.
+    if (!cardLayer?.isConnected) cardLayer = document.body.appendChild(h('div', 'ocw-tile-cards'));
+    cardLayer.append(el);
+    return el;
+  }
+  // Debug marker for probes: data-ocw-motion="kind:cards" on the stack while cards are up. Errors land on the root.
+  const motionMark = f => {
+    const st = document.getElementById('webpage-stack');
+    if (!st) return;
+    if (f) st.setAttribute('data-ocw-motion', f.kind + ':' + f.cards.size); else st.removeAttribute('data-ocw-motion');
+  };
+  const motionFail = e => {
+    try { document.documentElement.dataset.ocwMotionErr = String(e?.stack || e).slice(0, 400); } catch { /* diagnostics only */ }
+    motionKill();
+  };
+  function cardsOut() {
+    const layer = cardLayer;
+    cardLayer = null;
+    motionMark(null);
+    if (!layer) return;
+    layer.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 150, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => {}).then(() => layer.remove());
+  }
+  // An animation error never stops the tiling write: the cards are dropped and the error is left on the root.
+  function motionArm(kind, o = {}) {
+    try { armCards(kind, o); } catch (e) { motionFail(e); }
+  }
+  function armCards(kind, o) {
+    const prev = flip, s = snapViews(), t = performance.now();
+    flip = null;
+    cancelAnimationFrame(flipRaf); flipRaf = 0;
+    const f = {
+      kind, ...o, cards: new Map(), had: new Set(s.vis.keys()), last: o.nat || s.nat, mark: prev?.mark ?? false,
+      t0: prev?.t0 ?? t, seen: false, dirty: false, seenAt: 0, calm: 0, calmAt: 0, prev: t, pending: 0, played: false,
+      abort: false, end: t + 3500, hard: (prev?.hard ?? t + 6000),
+    };
+    // A change that arrives while the cards are still up reuses them where they are now.
+    if (prev) for (const [id, c] of prev.cards) {
+      const r = rectOf(c.el);
+      c.el.getAnimations().forEach(a => a.cancel());
+      if (c.gone) c.el.remove(); else { Object.assign(c.el.style, px4(r)); f.cards.set(id, { el: c.el }); f.had.add(id); }
+    }
+    // One page-colour backdrop under the cards over the whole stack: a slot nothing covers yet is never black.
+    const st = document.getElementById('webpage-stack')?.getBoundingClientRect() || boxOf(0, 0, innerWidth, innerHeight);
+    if (!cardLayer?.isConnected || !cardLayer.querySelector('.ocw-tile-back')) {
+      const all = [st, ...s.vis.values()], pad = 2;
+      const l = Math.min(...all.map(r => r.left)) - pad, tp = Math.min(...all.map(r => r.top)) - pad;
+      const back = cardEl(f, boxOf(l, tp, Math.max(...all.map(r => r.right)) + pad - l, Math.max(...all.map(r => r.bottom)) + pad - tp), ' ocw-tile-back');
+      back.parentNode.prepend(back);
+    }
+    for (const [id, r] of s.vis) if (!f.cards.has(id)) f.cards.set(id, { el: cardEl(f, r) });
+    // The cards cover the tiles now; the live views can go back to their layout rects behind them.
+    o.settle?.();
+    cancelTileAnims();
+    flip = f;
+    motionMark(f);
+    flipTick();
+  }
+  // Hard stop: no cards left behind.
+  function motionKill() {
+    flip = null;
+    cancelAnimationFrame(flipRaf); flipRaf = 0;
+    cardLayer?.remove(); cardLayer = null;
+    motionMark(null);
+  }
+  // The write finished (ok) or failed; the layout may still arrive a little later.
+  function motionDone(ok) {
+    if (!flip) return;
+    if (!ok && !flip.seen) flip.abort = true;
+    else flip.end = Math.min(flip.end, performance.now() + (flip.played ? 350 : 800));
+  }
+  function flipTick() {
+    if (!flip || flipRaf) return;
+    flipRaf = requestAnimationFrame(() => { flipRaf = 0; if (flip) { try { flipRun(); } catch (e) { return motionFail(e); } flipTick(); } });
+  }
+  const sameRects = (a, b) => a.size === b.size && [...a].every(([id, r]) => b.has(id) && !moved(r, b.get(id)));
+  function track(f, a) {
+    f.pending++;
+    a.finished.then(() => f.pending--, () => f.pending--);
+  }
+  // Glide a card to its tile's new rect. The final geometry is set at once and animated from the old one, so
+  // nothing is left to undo.
+  function glide(f, c, to, dur, delay) {
+    const from = rectOf(c.el);
+    c.a?.cancel();
+    Object.assign(c.el.style, px4(to));
+    c.a = c.el.animate([px4(from), px4(to)], { duration: dur, delay, easing: TILE_EASE, fill: 'backwards' });
+    track(f, c.a);
+  }
+  function motionPlay(f, now) {
+    const off = motionOff(), dur = f.kind === 'remove' ? 240 : f.kind === 'move' ? 220 : 260;
+    for (const [id, c] of f.cards) {
+      if (c.back) continue;
+      const to = now.get(id);
+      if (!to) {
+        if (c.gone) continue;
+        c.gone = true;
+        c.a?.cancel();
+        if (off) { c.el.style.opacity = '0'; continue; }
+        c.a = c.el.animate([{ opacity: 1, transform: 'scale(1)' }, { opacity: 0, transform: 'scale(.92)' }], { duration: 160, easing: TILE_EASE, fill: 'forwards' });
+        track(f, c.a);
+      } else if (!c.gone && moved(rectOf(c.el), to)) {
+        if (off) Object.assign(c.el.style, px4(to)); else glide(f, c, to, dur, f.kind === 'remove' ? 60 : 0);
+      }
+    }
+    // A tile that was not on screen before: its card wipes in from the side it came from (a ghost covers it instead).
+    for (const [id, to] of now) {
+      if (f.cards.has(id) || f.had.has(id)) continue;
+      f.had.add(id);
+      if (f.ghost || (f.kind !== 'create' && f.kind !== 'add')) continue;
+      const c = { el: cardEl(f, to) };
+      f.cards.set(id, c);
+      if (off) continue;
+      const inset = { right: '0 0 0 100%', left: '0 100% 0 0', top: '0 0 100% 0', bottom: '100% 0 0 0' }[f.enter] || '100% 0 0 0';
+      c.a = c.el.animate([{ clipPath: 'inset(' + inset + ')' }, { clipPath: 'inset(0 0 0 0)' }], { duration: 260, easing: TILE_EASE, fill: 'backwards' });
+      track(f, c.a);
+    }
+    f.played = true; f.dirty = false;
+    motionMark(f);
+  }
+  function flipRun() {
+    const f = flip, t = performance.now(), dt = t - f.prev;
+    f.prev = t;
+    if (t > f.hard) return motionKill();
+    if (!f.mark && !motionOff() && t - f.t0 >= MARK_MS) {
+      f.mark = true;
+      for (const c of f.cards.values()) c.el.setAttribute('data-mark', '');
+    }
+    if (f.played && !f.pending && !f.dirty && t - f.seenAt >= CARD_MIN && ((f.calmAt && t - f.calmAt >= CARD_HOLD) || t - f.seenAt > CARD_CAP)) { flip = null; return cardsOut(); }
+    if (t > f.end && !f.seen) f.abort = true;
+    if (f.abort && !f.played) { f.seen = f.dirty = true; f.seenAt = f.calmAt = t; }
+    const now = snapViews().nat;
+    if (!sameRects(now, f.last)) {
+      // The layout arrived (or moved on): play right away, the cards are not part of the remount freeze.
+      if (!f.seen) f.seenAt = t;
+      f.seen = f.dirty = true; f.calm = 0; f.calmAt = 0;
+      f.last = now;
+    } else if (f.seen && !f.abort) {
+      f.calm = dt < CALM_MS ? f.calm + 1 : 0;
+      f.calmAt = f.calm >= 2 ? f.calmAt || t : 0;
+    }
+    if (f.dirty) motionPlay(f, now);
+  }
+  // A carried tile (dot handle drag): lifts (scale .96, soft shadow), follows the pointer, and the other tiles slide
+  // toward the layout the preview shows. The lift is on the tile container so nothing clips it.
+  function tileLift(view) {
+    if (motionOff()) return null;
+    const el = view.closest('.tile') || view;
+    const keys = ['translate', 'scale', 'opacity', 'boxShadow', 'zIndex', 'transition', 'transformOrigin', 'willChange'];
+    const drop = () => {
+      for (const k of keys) el.style[k] = '';
+      if (carrying) { carrying = false; schedulePosition(true); }
+    };
+    carrying = true;
+    Object.assign(el.style, {
+      zIndex: '30', willChange: 'translate, scale', transformOrigin: '50% 50%',
+      transition: `scale 120ms ${TILE_EASE}, opacity 120ms ${TILE_EASE}, box-shadow 120ms ${TILE_EASE}`,
+      scale: '.96', opacity: '.92', boxShadow: '0 28px 70px rgb(0 0 0 / .65), 0 0 0 1px rgb(143 180 255 / .35)',
+    });
+    let timer = 0;
+    return {
+      move(dx, dy) { el.style.translate = dx + 'px ' + dy + 'px'; },
+      drop,
+      // Back to its slot when the move did not happen.
+      release() {
+        el.style.transition = `translate 220ms ${TILE_EASE}, scale 220ms ${TILE_EASE}, opacity 220ms ${TILE_EASE}, box-shadow 220ms ${TILE_EASE}`;
+        Object.assign(el.style, { translate: '', scale: '', opacity: '', boxShadow: '' });
+        clearTimeout(timer); timer = setTimeout(drop, 260);
+      },
+    };
+  }
+  // Live reflow: the other tiles glide to their rect in the previewed layout (`rects`, relative to `origin`), or back
+  // home when `rects` is null. They hold the preview pose until the real layout arrives or the move is cancelled.
+  function reflowTiles(skipId, rects, origin) {
+    if (motionOff()) return;
+    for (const [id, v] of motionViews()) {
+      if (id === skipId) continue;
+      const { nat } = viewBox(v), rc = rects?.find(r => String(r.id) === id);
+      if (!rc && !tileAnims.has(v)) continue;
+      const inset = 4;
+      const to = rc ? boxOf(origin.left + rc.left + inset, origin.top + rc.top + inset, Math.max(2, rc.width - 2 * inset), Math.max(2, rc.height - 2 * inset)) : nat;
+      const target = rc ? `translate(${to.left - nat.left}px, ${to.top - nat.top}px) scale(${to.width / nat.width}, ${to.height / nat.height})` : 'none';
+      const now = getComputedStyle(v).transform;
+      tileAnims.get(v)?.cancel();
+      const a = v.animate([{ transformOrigin: '0 0', transform: now }, { transformOrigin: '0 0', transform: target }],
+        { duration: 180, easing: TILE_EASE, fill: rc ? 'forwards' : 'backwards' });
+      tileAnims.set(v, a);
+      trackAnim(a, !!rc);
+    }
+  }
+  disposers.push(() => { motionKill(); cancelTileAnims(); });
+  // A new tiling id first renders Vivaldi's uniform tree. Wait for the component to know the id, then hand it ours.
+  async function applyMosaicTree(id, tree, count) {
+    try {
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      const start = performance.now();
+      let mosaic = null;
+      while (performance.now() - start < 2000) {
+        mosaic = findMosaic();
+        if (mosaic?.state?.tiles?.[id] ||
+            (mosaic && performance.now() - start > 600 && document.querySelectorAll(SPLIT_VIEW).length === count)) break;
+        await sleep(50);
+      }
+      if (!mosaic) return false;
+      const want = JSON.stringify(tree);
+      for (let i = 0; i < 3; i++) {
+        mosaic = findMosaic() || mosaic;
+        mosaic.onMosaicLayoutChange(tree, id);
+        await sleep(120);
+        if (JSON.stringify(findMosaic()?.state?.tiles?.[id]) === want) return true;
+      }
+      return true;
+    } catch { return false; }
+  }
+  // Group writes are not atomic. Restore only our own unchanged values after partial failure.
+  // `side` is a new-split side (left/right/top/bottom) or an operation on a live group: 'add' (source at index
+  // `at`, default the end), 'replace' (source takes `half`'s slot), 'remove' (`half` leaves), 'exit', 'swap'
+  // (two tiles only) and 'rotate'. `half` is always a current member and doubles as a staleness check.
+  async function changeTiles(active, source, side, half, at) {
     if (railSplitPending || !active?.active || !usesRail() || appearanceDisposed) return false;
     const ws = window.__ocwWs, workspace = ws?.active();
     const current = () => !appearanceDisposed && usesRail() && ws &&
       ws === window.__ocwWs && ws.active() === workspace;
-    const previous = tilingOf(active);
-    const pair = previous ? groupOf([...tabsById.values()], previous) : [];
-    if (previous && (!half || pair.length !== 2 || !sameSplitTab(pair.find(t => t.id === half.id), half))) return false;
+    const previous = liveTile(active);
+    const group = previous ? groupOf([...tabsById.values()], previous) : [];
+    if (previous && (!half || group.length > MAX_TILES || !sameSplitTab(group.find(t => t.id === half.id), half))) return false;
     railSplitPending = true;
+    let armed = false, done = false;
     try {
       const tabs = await queryTabs();
       const fresh = old => tabs.find(t => t.id === old?.id);
       if (!current() || !sameSplitTab(fresh(active), active) ||
-          (source && (!sameSplitTab(fresh(source), source) || !splitCandidate(fresh(source))))) return false;
-      let changes;
+          (source && (!sameSplitTab(fresh(source), source) || (side !== 'move' && !splitCandidate(fresh(source)))))) return false;
+      let changes, stay = null, plan = null;
       if (!previous) {
         if (!source || !['left', 'right', 'top', 'bottom'].includes(side)) return false;
-        const id = crypto.randomUUID();
         // Index 0 is the left (row) or top (column) tile.
         const layout = side === 'top' || side === 'bottom' ? 'column' : 'row';
-        changes = (side === 'left' || side === 'top' ? [source, active] : [active, source]).map((tab, index) =>
-          [tab, { layout, type: 'selection', id, index }]);
+        changes = regroup(side === 'left' || side === 'top' ? [source, active] : [active, source], layout);
       } else {
         const members = groupOf(tabs, previous);
-        if (members.length !== 2 || !members.every((t, i) => sameSplitTab(t, pair[i]))) return false;
+        if (members.length !== group.length || !members.every((t, i) => sameSplitTab(t, group[i]))) return false;
+        const n = members.length;
         if (side === 'exit') changes = members.map(t => [t, null]);
-        else if (side === 'rotate') {
-          // Vivaldi caches the mosaic per tiling id and only rebuilds it on a size change, so (like its own
-          // re-layout) a flip needs a fresh id. Indexes stay, so the same tab keeps the first slot.
-          const id = crypto.randomUUID(), layout = flipLayout(previous);
-          changes = members.map(t => [t, { ...tilingOf(t), id, layout }]);
+        else if (side === 'rotate') changes = regroup(members, rotatedLayout(previous, n));
+        else if (side === 'swap') {
+          if (n !== 2) return false;
+          changes = members.map((t, i) => [t, { ...tilingOf(t), index: tilingOf(members[1-i]).index }]);
         }
-        else if (side === 'swap') changes = members.map((t, i) => [t, { ...tilingOf(t), index: tilingOf(members[1-i]).index }]);
         else if (source && side === 'replace') changes = [[source, tilingOf(half)], [half, null]];
+        else if (source && (side === 'split' || side === 'edge')) {
+          // `at` carries the side: split `half` toward it, or add a full-height / full-width tile at that edge.
+          if (n >= MAX_TILES || !SIDE_DIR[at]) return false;
+          plan = planTiles(members, previous, { kind: side, tile: half.id, side: at, add: source.id }, source);
+          if (!plan) return false;
+          changes = regroup(plan.list, plan.layout);
+        }
+        else if (source && side === 'move') {
+          // `source` is a tile of this group; `half` is the target tile (or the source for an edge); `at` = { kind, side }.
+          plan = at && planMove(members, previous, source.id, at.kind, half.id, at.side);
+          if (!plan || plan.noop) return false;
+          changes = regroup(plan.list, plan.layout);
+        }
+        else if (source && side === 'add') {
+          const index = at ?? n;
+          if (n >= MAX_TILES || !Number.isInteger(index) || index < 0 || index > n) return false;
+          const list = [...members];
+          list.splice(index, 0, source);
+          changes = regroup(list, groupLayout(list.length, previous));
+        }
+        else if (side === 'remove') {
+          const list = members.filter(t => t.id !== half.id);
+          // A lone tab cannot stay tiled: removing from a pair is the same as leaving the split.
+          if (list.length < 2) changes = members.map(t => [t, null]);
+          else {
+            plan = planTiles(members, previous, { kind: 'remove', tile: half.id });
+            changes = [...regroup(plan.list, plan.layout), [half, null]];
+          }
+          // Removing the tile in view would leave it alone on screen; the split it left stays in view instead.
+          // Read the fresh tab: the cached one can still say inactive right after the user clicked into that tile.
+          if (fresh(half)?.active) stay = list[0];
+        }
         else return false;
       }
       const write = (t, tiling) => nativeCall(chrome.tabs, 'update', t.id, { vivExtData: JSON.stringify({ tiling }) });
+      // Tile motion (M2a, M3a): remember where the tiles are now; the animation plays when the layout arrives.
+      if (previous && (side === 'split' || side === 'edge' || side === 'add')) {
+        armed = true;
+        motionArm('add', { enter: side === 'add' ? (isStacked(previous) ? 'bottom' : 'right') : at });
+      } else if (previous && side === 'remove' && plan) {
+        armed = true;
+        motionArm('remove');
+      } else if (!previous) {
+        // A new split: the lone page's card glides into its half, the new tab's tile is the ghost or a card.
+        armed = true;
+        motionArm('create', { enter: side, ghost: ghostUp });
+      }
+      ghostUp = false;
       if (side === 'exit') await maskSplitExit(active.id);
       const results = await Promise.allSettled(changes.map(([t, value]) => write(t, value)));
       const after = await queryTabs();
@@ -2908,41 +3549,53 @@
         if (!splitEligible(replacement, true) || replacement.url !== source.url) return false;
         await nativeCall(chrome.tabs, 'update', source.id, { active: true });
       }
+      if (stay && current()) await nativeCall(chrome.tabs, 'update', stay.id, { active: true });
+      // Non-uniform shapes: hand the tree to the mosaic once Vivaldi has drawn the new group. Best effort; the
+      // uniform layout of the written `layout` stays when the component is not found.
+      const newId = plan?.tree && changes.find(([, v]) => v)?.[1]?.id;
+      if (newId && current()) await applyMosaicTree(newId, plan.tree, plan.list.length);
+      done = true;
       return true;
     } catch { stopSplitMask(true); return false; }
-    finally { railSplitPending = false; render(); }
+    finally { railSplitPending = false; if (armed) motionDone(done); render(); }
   }
-  async function requestPair(active, source, side, half) {
-    const ok = await changePair(active, source, side, half);
+  async function requestPair(active, source, side, half, at) {
+    const ok = await changeTiles(active, source, side, half, at);
     if (!ok && !appearanceDisposed) splitNotice('Check the tabs and workspace before trying again');
     return ok;
   }
+  // `side` 'add' appends a tab to the live group of the active tab; `half` replaces one of its tiles.
   function splitChoice(half = null, anchor = railToggle, side = 'right') {
     const active = splitActive();
-    if (!splitEligible(active, !!half) || half && tilingOf(half)?.id !== tilingOf(active)?.id)
+    const adding = side === 'add' && !half;
+    if (!splitEligible(active, !!half || adding) || half && tilingOf(half)?.id !== tilingOf(active)?.id ||
+        adding && groupOf([...tabsById.values()], tilingOf(active)).length >= MAX_TILES)
       return splitNotice('Start from an open web page');
     const choices = [...tabsById.values()].filter(splitCandidate);
     if (!choices.length) return splitNotice('Show another unsplit web tab in this workspace');
     openPop('split-choice', anchor, Math.min(innerWidth - 16, 316), () => {
-      const prompt = half ? 'Choose a replacement tab' : 'Choose a tab for the ' + side + ' side';
+      const prompt = half ? 'Choose a replacement tab' : adding ? 'Choose a tab to add' : 'Choose a tab for the ' + side + ' side';
       pop.setAttribute('aria-label', prompt);
       pop.append(h('div', 'ocw-split-prompt', prompt));
       for (const tab of choices) railItem(label(tab), host(tab), () =>
-        requestPair(active, tab, half ? 'replace' : side, half), AI.split);
+        adding ? requestPair(active, tab, 'add', active) : requestPair(active, tab, half ? 'replace' : side, half), AI.split);
     });
     setHot(0);
   }
   function splitMenu() {
     const t = splitActive();
-    if (t && tilingOf(t)) {
-      const sides = groupOf([...tabsById.values()], tilingOf(t));
-      if (sides.length === 2) {
-        const names = isStacked(tilingOf(t)) ? ['top', 'bottom'] : ['left', 'right'];
+    if (t && liveTile(t)) {
+      const tg = tilingOf(t), sides = groupOf([...tabsById.values()], tg), n = sides.length;
+      if (n > MAX_TILES) return;
+      if (n === 2) {
+        const names = isStacked(tg) ? ['top', 'bottom'] : ['left', 'right'];
         railItem('Replace ' + names[0] + ' tab', '', () => splitChoice(sides[0]), AI.split);
         railItem('Replace ' + names[1] + ' tab', '', () => splitChoice(sides[1]), AI.split);
         railItem('Swap sides', '', () => requestPair(t, null, 'swap', t), AI.split);
-        railItem(isStacked(tilingOf(t)) ? 'Show side by side' : 'Stack top and bottom', '', () => requestPair(t, null, 'rotate', t), AI.split);
       }
+      if (n < MAX_TILES) railItem('Add a tab to split', '', () => splitChoice(null, railToggle, 'add'), AI.split);
+      const rotateLabel = n === MAX_TILES ? (tg.layout === 'grid' ? 'Show side by side' : 'Show as grid') : isStacked(tg) ? 'Show side by side' : 'Stack top and bottom';
+      railItem(rotateLabel, '', () => requestPair(t, null, 'rotate', t), AI.split);
       railItem('Exit split view', 'Ctrl Shift X', () => requestPair(t, null, 'exit', t), AI.split);
     }
     else railItem('New split view', 'Ctrl Alt S', () => splitChoice(), AI.split);
@@ -2950,8 +3603,9 @@
   // Pointer capture keeps all drag state in this window. Never export tab IDs or URLs.
   let splitDrag = null;
   const shield = h('div', 'ocw-split-shield');
-  // Both drop halves are visible from the start of the drag; the one under the cursor is "hot".
-  // A new split offers four edge zones; replacing a half offers the two that match the current layout.
+  // Every drop zone is visible from the start of the drag; the one under the cursor is "hot".
+  // A new split offers four edge zones. A live group offers a Replace zone per tile, plus (under 4 tiles)
+  // slim Add strips on every boundary along its axis; those are built per drag as data-dyn elements.
   const halves = ['left', 'right', 'top', 'bottom'].map(side => {
     const el = h('div', 'ocw-split-half');
     el.dataset.side = side;
@@ -2960,6 +3614,78 @@
   shield.append(...halves);
   const ghost = h('div', 'ocw-split-ghost');
   ghost.setAttribute('aria-hidden', 'true');
+  // Live preview of the layout a drop would make: one outlined tile per resulting tile, the new one filled.
+  // It is the only visual feedback; the zones themselves are invisible hit areas.
+  const preview = h('div', 'ocw-split-preview');
+  preview.setAttribute('aria-hidden', 'true');
+  const PREVIEW_INSET = 4;
+  // Preview tiles are keyed by tab id (rc.id), so a tile that stays in the next layout glides there (CSS transition on
+  // its rect, M6a), a tile that joins fades in and one that leaves fades out. `soft` fades the whole preview away
+  // (the pointer left every zone) instead of removing it on the spot.
+  const previewEls = new Map();
+  const previewLeave = el => {
+    if (motionOff()) return el.remove();
+    el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 120, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => {}).then(() => el.remove());
+  };
+  function showPreview(rects, soft = false) {
+    if (!rects) {
+      const gone = [...previewEls.values()];
+      previewEls.clear();
+      if (soft) gone.forEach(previewLeave);
+      else { preview.replaceChildren(); preview.remove(); shield.removeAttribute('data-preview'); }
+      return;
+    }
+    if (preview.parentNode !== shield) shield.prepend(preview);
+    const seen = new Set();
+    rects.forEach((rc, i) => {
+      const key = String(rc.id ?? 'p' + i);
+      seen.add(key);
+      let el = previewEls.get(key);
+      const fresh = !el;
+      if (fresh) { el = h('div', 'ocw-split-preview-tile'); previewEls.set(key, el); preview.append(el); }
+      el.toggleAttribute('data-new', !!rc.isNew);
+      Object.assign(el.style, {
+        left: rc.left + PREVIEW_INSET + 'px', top: rc.top + PREVIEW_INSET + 'px',
+        width: Math.max(0, rc.width - 2 * PREVIEW_INSET) + 'px', height: Math.max(0, rc.height - 2 * PREVIEW_INSET) + 'px',
+      });
+      if (fresh && !motionOff()) el.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, easing: 'ease-out' });
+    });
+    for (const [key, el] of previewEls) if (!seen.has(key)) { previewEls.delete(key); previewLeave(el); }
+    shield.setAttribute('data-preview', '');
+  }
+  // Glass ghost hand-off (M1b). The new tile of the preview is already a glass ghost; on a drop that makes a new
+  // split a copy of it stays on screen over the re-layout (the shield and its preview go away on the drop) and
+  // fades out once the tiles are drawn. It never waits for the write: it only outlives it.
+  const handoffs = new Set();
+  function handoffStart() {
+    const r = preview.querySelector('[data-new]')?.getBoundingClientRect();
+    if (!r || !r.width || motionOff()) return null;
+    const el = h('div', 'ocw-split-handoff');
+    Object.assign(el.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    document.body.append(el);
+    handoffs.add(el);
+    return el;
+  }
+  function handoffEnd(el, pending) {
+    if (!el) return pending;
+    const fade = () => {
+      handoffs.delete(el);
+      el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 180, easing: 'ease-out', fill: 'forwards' }).finished.catch(() => {}).then(() => el.remove());
+    };
+    Promise.resolve(pending).then(async ok => {
+      if (ok) {
+        const t0 = performance.now(), sleep = ms => new Promise(r => setTimeout(r, ms));
+        const drawn = () => [...document.querySelectorAll(SPLIT_VIEW)].filter(v => v.getBoundingClientRect().width > 2).length >= 2;
+        while (!drawn() && performance.now() - t0 < 1500) await sleep(40);
+        await sleep(120);
+        // The ghost also covers the new tile until the cards are gone.
+        while (flip && performance.now() - t0 < 2500) await sleep(40);
+      }
+      fade();
+    }, fade);
+    return pending;
+  }
+  disposers.push(() => { for (const el of handoffs) el.remove(); handoffs.clear(); });
   function endTabDrag() {
     if (!splitDrag) return;
     const { target, pointer, abort, group } = splitDrag;
@@ -2973,7 +3699,9 @@
     ghost.remove();
     ghost.replaceChildren();
     shield.removeAttribute('data-tiled');
+    showPreview(null);
     for (const el of halves) { delete el.dataset.hot; el.hidden = false; el.removeAttribute('style'); el.replaceChildren(); }
+    for (const el of [...shield.querySelectorAll('[data-dyn]')]) el.remove();
     if (target.hasPointerCapture(pointer)) target.releasePointerCapture(pointer);
     scheduleRailDismiss();
   }
@@ -2986,7 +3714,7 @@
     if (!source) return;
     const active = splitActive(), pointer = e.pointerId;
     const workspace = window.__ocwWs?.active();
-    const tile = active && tilingOf(active);
+    const tile = active && liveTile(active);
     const pair = tile && groupOf([...tabsById.values()], tile);
     // A narrow top bar may show only the current tab. Dragging it still offers the drop zones,
     // and the dropped side then asks which tab goes there.
@@ -3028,9 +3756,10 @@
           // Native tiles are wrapped individually. Their union covers both drop targets.
           const views = tile ? [...document.querySelectorAll(SPLIT_VIEW)] : [];
           const page = document.querySelector('#webpage-stack .webpageview.active.visible:not(.internal,.tiled)');
-          const targets = views.map(v => ({ tab: pair.find(t => t.id === Number(v.dataset.id)), rect: v.getBoundingClientRect() }))
+          const targets = views.map(v => ({ tab: pair.find(t => t.id === Number(v.dataset.id)), rect: viewBox(v).nat }))
             .filter(v => v.tab).sort((a, b) => pair.indexOf(a.tab) - pair.indexOf(b.tab));
-          if (tile ? pair.length === 2 && targets.length === 2 && targets[0].tab !== targets[1].tab : page && Number(page.dataset.id) === active.id) {
+          if (tile ? pair.length <= MAX_TILES && targets.length === pair.length && new Set(targets.map(v => v.tab)).size === pair.length
+              : page && Number(page.dataset.id) === active.id) {
             const r = tile ? {
               left: Math.min(...targets.map(v => v.rect.left)), right: Math.max(...targets.map(v => v.rect.right)),
               top: Math.min(...targets.map(v => v.rect.top)),
@@ -3040,26 +3769,91 @@
             const height = r.bottom - r.top;
             if (r.right - left >= 240 && height >= 100) {
               Object.assign(shield.style, { left: left + 'px', top: r.top + 'px', width: (r.right - left) + 'px', height: height + 'px' });
-              // Replacing: the two zones follow the tiles. A new split: four edge zones laid out by CSS.
+              // A live group: Replace zones follow the tiles and Add strips sit on the boundaries.
+              // A new split: four edge zones laid out by CSS.
               const names = isStacked(tile) ? ['top', 'bottom'] : ['left', 'right'];
               if (tile) shield.setAttribute('data-tiled', '');
+              // Zones are invisible hit areas (no labels); the layout preview is the only feedback.
               halves.forEach(el => {
-                const side = el.dataset.side, i = names.indexOf(side);
-                el.hidden = !!tile && i < 0;
+                el.hidden = !!tile;
                 if (el.hidden) return;
-                el.innerHTML = '<span>' + AI.split + '<b></b></span>';
-                el.querySelector('b').textContent = (tile ? 'Replace ' : 'Split ') + side;
-                if (tile) {
-                  const rect = targets[i].rect, l = Math.max(rect.left, left);
-                  Object.assign(el.style, {
-                    left: l - left + 8 + 'px', top: rect.top - r.top + 8 + 'px', bottom: 'auto',
-                    width: Math.max(0, rect.right - l - 16) + 'px', height: Math.max(0, rect.height - 16) + 'px',
-                  });
-                }
+                el.setAttribute('aria-label', 'Split ' + el.dataset.side);
               });
+              state.area = { left: 0, top: 0, width: r.right - left, height };
+              if (tile) {
+                const zones = [], tileHits = [], edges = [];
+                const curTree = currentTree(pair, tile), plainOnly = !findMosaic();
+                const outcome = op => {
+                  const t = pair.length < MAX_TILES ? editTree(curTree, op) : null;
+                  return t && shapeAllowed(t, plainOnly) ? t : null;
+                };
+                const zone = (kind, side, text, box, extra) => {
+                  const el = h('div', 'ocw-split-half');
+                  Object.assign(el.dataset, { kind, side, dyn: '' });
+                  if (extra.tab) el.dataset.tile = String(extra.tab.id);
+                  el.setAttribute('aria-label', text);
+                  Object.assign(el.style, {
+                    left: box.left - left + 'px', top: box.top - r.top + 'px', bottom: 'auto',
+                    width: Math.max(0, box.width) + 'px', height: Math.max(0, box.height) + 'px',
+                  });
+                  shield.append(el);
+                  const z = { el, kind, side, ...extra };
+                  zones.push(z);
+                  return z;
+                };
+                const SIDES = ['left', 'right', 'top', 'bottom'];
+                // Outer bands first: they win over the tile zones beneath them.
+                for (const side of SIDES) {
+                  const t = outcome({ kind: 'edge', side, add: source.id });
+                  if (!t) continue;
+                  const W = 24, a = state.area;
+                  const box = side === 'left' ? { left, top: r.top, width: W, height }
+                    : side === 'right' ? { left: r.right - W, top: r.top, width: W, height }
+                    : side === 'top' ? { left, top: r.top, width: a.width, height: W }
+                    : { left, top: r.bottom - W, width: a.width, height: W };
+                  const z = zone('edge', side, 'Add ' + side, box, {});
+                  z.preview = treeRects(t, a).map(rc => ({ ...rc, isNew: rc.id === source.id }));
+                  edges.push(z);
+                }
+                targets.forEach(({ tab, rect }, i) => {
+                  const l = Math.max(rect.left, left);
+                  const box = { left: l + 8, top: rect.top + 8, width: rect.right - l - 16, height: rect.height - 16 };
+                  const hit = { left: l, right: rect.right, top: rect.top, bottom: rect.bottom, splits: {} };
+                  hit.replace = zone('replace', pair.length === 2 ? names[i] : String(i), 'Replace', box, { tab });
+                  hit.replace.preview = targets.map(o => {
+                    const ol = Math.max(o.rect.left, left);
+                    return { id: o.tab.id, left: ol - left, top: o.rect.top - r.top, width: o.rect.right - ol, height: o.rect.height, isNew: o.tab === tab };
+                  });
+                  for (const side of SIDES) {
+                    const t = outcome({ kind: 'split', tile: tab.id, side, add: source.id });
+                    if (!t) continue;
+                    const z = zone('split', side, 'Split ' + side, box, { tab });
+                    z.preview = treeRects(t, state.area).map(rc => ({ ...rc, isNew: rc.id === source.id }));
+                    hit.splits[side] = z;
+                  }
+                  tileHits.push(hit);
+                });
+                // Pointer to zone, no dead area: outer bands (24px) first, then the nearest tile; its outer 30% per
+                // side is that side's split zone (when that result is allowed) and the rest is Replace.
+                state.pick = (x, y) => {
+                  const d = { left: x - left, right: r.right - x, top: y - r.top, bottom: r.bottom - y };
+                  const edge = edges.filter(z => d[z.side] < 24).sort((p, q) => d[p.side] - d[q.side])[0];
+                  if (edge) return edge;
+                  let best = null, bestD = Infinity;
+                  for (const t of tileHits) {
+                    const dx = Math.max(t.left - x, 0, x - t.right), dy = Math.max(t.top - y, 0, y - t.bottom);
+                    if (dx * dx + dy * dy < bestD) { best = t; bestD = dx * dx + dy * dy; }
+                  }
+                  if (!best) return null;
+                  const w = best.right - best.left, ht = best.bottom - best.top;
+                  const rd = { left: (x - best.left) / w, right: (best.right - x) / w, top: (y - best.top) / ht, bottom: (best.bottom - y) / ht };
+                  const side = SIDES.reduce((a, k) => rd[k] < rd[a] ? k : a, 'left');
+                  return rd[side] < 0.3 && best.splits[side] || best.replace;
+                };
+                state.zones = zones;
+              }
               document.body.append(shield);
               state.bounds = { left, right: r.right, top: r.top, bottom: r.bottom };
-              if (tile) { state.targets = targets; state.names = names; }
             }
           }
         }
@@ -3072,24 +3866,47 @@
         state.group = group;
         group?.classList.add('ocw-drop');
       }
-      let side, half;
-      if (hit === shield && state.targets) {
-        const i = state.targets.findIndex(({ rect }) => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom);
-        if (i >= 0) { half = state.targets[i].tab; side = state.names[i]; }
+      let side, zone, hotEl = null;
+      if (hit === shield && state.pick) {
+        zone = state.pick(x, y);
+        hotEl = zone?.el;
       } else if (hit === shield && state.bounds && !tile) {
         // No dead zone: the nearest edge wins. Distances are relative to the area's size, so the
         // four zones are the triangles cut by its diagonals and a wide page does not favor top/bottom.
         const b = state.bounds, w = b.right - b.left, ht = b.bottom - b.top;
         const d = { left: (x - b.left) / w, right: (b.right - x) / w, top: (y - b.top) / ht, bottom: (b.bottom - y) / ht };
         side = Object.keys(d).reduce((a, k) => d[k] < d[a] ? k : a, 'left');
+        hotEl = halves.find(el => el.dataset.side === side);
       }
-      for (const el of halves) {
-        if (side && el.dataset.side === side) el.dataset.hot = ''; else delete el.dataset.hot;
+      for (const el of [...halves, ...(state.zones || []).map(z => z.el)]) {
+        if (el === hotEl) el.dataset.hot = ''; else delete el.dataset.hot;
+      }
+      // Live preview of the result; it follows every zone change and goes away on drop or cancel.
+      if (state.previewZone !== (zone || side || null)) {
+        state.previewZone = zone || side || null;
+        if (zone?.preview) showPreview(zone.preview);
+        else if (side && state.area && !tile) {
+          const tree = { dir: SIDE_DIR[side], kids: SIDE_FIRST[side] ? ['new', active.id] : [active.id, 'new'] };
+          showPreview(treeRects(tree, state.area).map(rc => ({ ...rc, isNew: rc.id === 'new' })));
+        } else showPreview(null, true);
       }
       if (ev.type !== 'pointerup') return;
+      // A drop that makes a new split keeps the ghost of the new tile on screen (M1b); stop() removes the preview.
+      const hand = side && !tile ? handoffStart() : null;
+      ghostUp = !!hand;
       stop();
-      if (side && pickLater) splitChoice(null, target.isConnected ? target : railToggle, side);
-      else if (side) requestPair(active, source, half ? 'replace' : side, half);
+      if (zone?.kind === 'edge') requestPair(active, source, 'edge', active, zone.side);
+      else if (zone?.kind === 'split') requestPair(active, source, 'split', zone.tab, zone.side);
+      else if (zone) requestPair(active, source, 'replace', zone.tab);
+      else if (side && pickLater) {
+        // Dropping the current tab splits it with the most recently used tab: the current tab takes the dropped
+        // side and the recent one the other, with no picker in between.
+        const recent = mru.map(id => tabsById.get(id)).find(t => t && t.id !== active.id && splitCandidate(t)) ||
+          [...tabsById.values()].find(t => t.id !== active.id && splitCandidate(t));
+        const across = { left: 'right', right: 'left', top: 'bottom', bottom: 'top' }[side];
+        handoffEnd(hand, recent && across ? requestPair(active, recent, across) : false);
+      }
+      else if (side) handoffEnd(hand, requestPair(active, source, side));
       else if (group) {
         const match = groupsHere().find(g => g.header === group);
         if (match && tabsById.has(source.id)) assignGroup(source.id, match);
@@ -3097,8 +3914,14 @@
     }
     const opts = { signal: abort.signal, capture: true };
     window.addEventListener('pointermove', move, opts);
+    // The Start Page stays out of splits (see splitPage); a drop on the page area says so instead of doing nothing.
+    const startBlocked = !canSplit && [source, active].some(t => t && START_RE.test(t.pendingUrl || t.url || ''));
     window.addEventListener('pointerup', ev => {
       if (ev.pointerId !== pointer) return;
+      if (draggedId && !ev.button && startBlocked) {
+        const r = document.getElementById('webpage-stack')?.getBoundingClientRect();
+        if (r && ev.clientX >= r.left && ev.clientX <= r.right && ev.clientY >= r.top && ev.clientY <= r.bottom) splitNotice("The Start Page can't be split");
+      }
       if (draggedId && !ev.button) move(ev); else stop();
     }, opts);
     window.addEventListener('pointercancel', stop, opts);
@@ -3325,7 +4148,7 @@
     panelEntry().focus({ preventScroll: true });
   }
   function syncRailToggle() {
-    const open = topLayout() ? pushOpen() : peeking() || !rootCls.contains('ocw-rail-folded');
+    const open = topLayout() ? pushOpen() || popOwner === 'open-tabs' : peeking() || !rootCls.contains('ocw-rail-folded');
     railToggle.setAttribute('aria-expanded', String(open));
     railToggle.title = topLayout() ? (open ? 'Hide tabs' : 'Show tabs') : peeking() && !compactRail.matches ? 'Pin sidebar' : open ? 'Hide sidebar' : 'Show sidebar';
     railToggle.setAttribute('aria-label', topLayout()
@@ -3429,7 +4252,7 @@
         list.addEventListener('pointerdown', startTabDrag);
         list.addEventListener('mousedown', middleClose);
         list.addEventListener('auxclick', middleClose);
-        pop.append(h('header','ocw-open-tabs','<b></b><span>F6</span>'), list);
+        pop.append(h('header','ocw-open-tabs','<b></b>'), list);
         syncOpenTabs();
       });
     }
@@ -3445,7 +4268,8 @@
   pop.addEventListener('mouseleave', leaveTabs);
   disposers.push(() => clearTimeout(dropTimer));
   railToggle.addEventListener('click', () => {
-    if (topLayout()) return toggleTabsPanel();
+    // Layout A: the button opens the compact Open tabs list. F6 and the left edge open the full panel.
+    if (topLayout()) return openTabs();
     closePop();
     if (compactRail.matches) {
       if (peeking()) dismissRail();
@@ -3726,7 +4550,8 @@
         t.audible !== false || t.mutedInfo?.muted !== false || t.status !== 'complete' ||
         t.frozen || t.highlighted || t.splitViewId !== -1 || railSplitPending || !splitEligible(t)) return false;
     const url = webUrl(t.url);
-    return !KEEP.test(url.hostname) && !/(^|\.)(meet\.google\.com|zoom\.us|webex\.com|meet\.jit\.si)$/.test(url.hostname) &&
+    // Settings and the Start Page may be split but are never put to sleep.
+    return !!url && !KEEP.test(url.hostname) && !/(^|\.)(meet\.google\.com|zoom\.us|webex\.com|meet\.jit\.si)$/.test(url.hostname) &&
       !pinnedSites().some(site => webUrl(site.url)?.origin === url.origin);
   }
   function sleepItem(tab, anchor) {
@@ -3783,10 +4608,16 @@
       } else if (tab) {
         const live = tabsById.get(id);
         const current = splitActive();
+        const currentTile = liveTile(current);
         if (splitCandidate(live) && splitEligible(current)) {
           railItem('Split left', '', () => requestPair(current, live, 'left'), AI.split);
           railItem('Split right', '', () => requestPair(current, live, 'right'), AI.split);
-        } else if (live && tilingOf(live) && tilingOf(live).id === tilingOf(current)?.id) {
+        } else if (splitCandidate(live) && currentTile && groupOf([...tabsById.values()], currentTile).length < MAX_TILES) {
+          railItem('Add to split view', '', () => requestPair(current, live, 'add', current), AI.split);
+        } else if (live && liveTile(live) && liveTile(live).id === currentTile?.id) {
+          // Removing from a pair is the same as leaving the split, so only bigger groups offer both.
+          if (groupOf([...tabsById.values()], currentTile).length > 2)
+            railItem('Remove from split view', '', () => requestPair(current, null, 'remove', live), AI.split);
           railItem('Exit split view', 'Ctrl Shift X', () => requestPair(current, null, 'exit', live), AI.split);
         }
         pinAction(live);
@@ -4007,8 +4838,11 @@
     const url = tab.pendingUrl || tab.url || '';
     const name = qspClean(tab.title || '').trim();
     const label = /^chrome:\/\/(vivaldi-webui\/startpage|newtab)/.test(url)
-      ? 'Start Page' : (tab.discarded ? 'Asleep · ' : '') + ((name !== url && name) || extPageName(url) || host({ url }) || url || 'New tab');
+      ? 'Start Page' : ((name !== url && name) || extPageName(url) || host({ url }) || url || 'New tab');
     const show = row.firstElementChild;
+    // Asleep shows as a moon on the icon (CSS), like the Open tabs list; screen readers still hear it.
+    const asleep = !tab.active && !!tab.discarded;
+    show.toggleAttribute('data-asleep', asleep);
     if (row.lastElementChild.disabled !== !!tab.pinned) row.lastElementChild.disabled = !!tab.pinned;
     const closeHint = tab.pinned ? 'Unpin to close' : 'Close tab';
     if (row.lastElementChild.title !== closeHint) row.lastElementChild.title = closeHint;
@@ -4019,9 +4853,10 @@
       show.dataset.previewHost = domain;
       show.dataset.previewName = fullName;
     }
-    if (show.lastElementChild.textContent !== label) {
+    const spoken = asleep ? 'Asleep: ' + label : label;
+    if (show.lastElementChild.textContent !== label || show.getAttribute('aria-label') !== spoken) {
       show.lastElementChild.textContent = label;
-      show.setAttribute('aria-label', label);
+      show.setAttribute('aria-label', spoken);
       row.lastElementChild.setAttribute('aria-label', 'Close tab: ' + label);
     }
     const icon = show.firstElementChild;
@@ -5074,9 +5909,11 @@
     const g = groupOf(tabs, tg);
     // Clear both halves together, as Vivaldi does; one tab alone left tiled would be re-indexed by the UI.
     if (g.length <= 2) { await Promise.all(g.map(x => setExt(x.id, { tiling: undefined }))); return; }
-    await setExt(id, { tiling: undefined });
-    let i = 0;
-    for (const x of g.filter(y => y.id !== id)) await setExt(x.id, { tiling: { ...tilingOf(x), index: i++ } });
+    if (g.length > MAX_TILES) return;
+    // The rest are rewritten together under a fresh id so Vivaldi rebuilds the mosaic for the new size.
+    const rest = g.filter(y => y.id !== id), tid = crypto.randomUUID(), layout = groupLayout(rest.length, tg);
+    await Promise.all([setExt(id, { tiling: undefined }),
+      ...rest.map((x, i) => setExt(x.id, { tiling: { ...tilingOf(x), id: tid, layout, index: i } }))]);
   }
   // `stacked` puts the first tab on top of the second instead of beside it.
   async function splitTabs(leftId, rightId, stacked = false) {
@@ -5118,7 +5955,7 @@
   // stays black until that guest repaints at the new width: ~0.1 s on light pages, up to ~1 s on YouTube.
   // Frost cannot avoid the remount, so it hides the gap: a loading card (page colour + Frost mark) grows from
   // the active half into the full content area, is held until the guest reports the full size, then fades away.
-  const SPLIT_MASK = { grow: 240, fade: 160, capture: 150, cap: 2000, poll: 50, settle: 2, unsplit: 800 };
+  const SPLIT_MASK = { grow: 300, fade: 160, capture: 150, cap: 2000, poll: 50, settle: 2, unsplit: 800 };
   let splitMask = null;
   const stopSplitMask = fast => { try { splitMask?.stop(fast); } catch { /* the mask never breaks an exit */ } };
   disposers.push(() => stopSplitMask(true));
@@ -5129,7 +5966,7 @@
       const views = [...document.querySelectorAll(SPLIT_VIEW)];
       const view = views.find(v => v.dataset.id === String(activeId));
       const gate = window.__ocwCapGate;
-      if (appearanceDisposed || document.hidden || views.length !== 2 || !view || (gate && Date.now() < gate.tint)) return;
+      if (appearanceDisposed || document.hidden || views.length < 2 || !view || (gate && Date.now() < gate.tint)) return;
       const from = view.getBoundingClientRect();
       const rects = views.map(v => v.getBoundingClientRect());
       const to = {
@@ -5153,11 +5990,20 @@
       document.body.append(el);
       const reduce = gaming || matchMedia('(prefers-reduced-motion: reduce)').matches;
       let grown = Promise.resolve();
+      // Every leaving tile is covered by its own page-colour card from the start (under the growing one), so nothing
+      // ever shows the black remount; they go away together with the card. The mark only shows after 150 ms.
+      const leaving = views.filter(v => v !== view).map(v => {
+        const c = h('div', 'ocw-split-mask ocw-tile-card'), r = rects[views.indexOf(v)];
+        Object.assign(c.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+        el.before(c);
+        return c;
+      });
+      const markTimer = reduce ? 0 : setTimeout(() => el.setAttribute('data-mark', ''), MARK_MS);
       if (reduce) box(to);
       else {
         // Geometry, not a scale: the Frost mark in the middle must not stretch while the card grows.
         const px = r => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-        const grow = el.animate([px(from), px(to)], { duration: SPLIT_MASK.grow, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)', fill: 'forwards' });
+        const grow = el.animate([px(from), px(to)], { duration: SPLIT_MASK.grow, easing: TILE_EASE, fill: 'forwards' });
         grown = grow.finished.catch(() => {});
       }
       let stopped = false, capTimer = 0;
@@ -5166,10 +6012,11 @@
           if (stopped) return;
           stopped = true;
           clearTimeout(capTimer);
+          clearTimeout(markTimer);
           if (splitMask === ctl) splitMask = null;
-          if (fast || gaming) return el.remove();
-          el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SPLIT_MASK.fade, fill: 'forwards' }).finished
-            .catch(() => {}).then(() => el.remove());
+          if (fast || gaming) { leaving.forEach(c => c.remove()); return el.remove(); }
+          for (const c of [el, ...leaving]) c.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SPLIT_MASK.fade, fill: 'forwards' }).finished
+            .catch(() => {}).then(() => c.remove());
         },
       };
       splitMask = ctl;
@@ -5212,7 +6059,14 @@
   }
   // x on a card: that half leaves the split and the other tab stays active.
   async function closeHalf(id) {
-    if (usesRail()) return requestPair(splitActive(), null, 'exit', tabsById.get(id));
+    if (usesRail()) {
+      const t = tabsById.get(id), tg = t && liveTile(t);
+      const group = tg ? groupOf([...tabsById.values()], tg) : [];
+      if (group.length > 2) return requestPair(splitActive(), null, 'remove', t);
+      // Removing one of two tiles leaves the other one: the same as keeping it, so the view lands on that page.
+      const other = group.find(x => x.id !== id);
+      return other ? keepHalf(other.id) : requestPair(splitActive(), null, 'exit', t);
+    }
     const tabs = await queryTabs();
     const t = tabs.find(x => x.id === id);
     const tg = t && tilingOf(t);
@@ -5244,8 +6098,8 @@
     const cur = tabs.find(t => t.active);
     const tg = cur && tilingOf(cur);
     const g = tg ? groupOf(tabs, tg) : [];
-    if (g.length !== 2) return false;
-    const id = crypto.randomUUID(), layout = flipLayout(tg);
+    if (g.length < 2 || g.length > MAX_TILES) return false;
+    const id = crypto.randomUUID(), layout = rotatedLayout(tg, g.length);
     await Promise.all(g.map(x => setExt(x.id, { tiling: { ...tilingOf(x), id, layout } })));
     return true;
   }
@@ -5344,7 +6198,10 @@
     if (usesRail()) {
       const active = splitActive(), tile = active && tilingOf(active);
       if (!tile) return splitChoice();
-      const other = groupOf([...tabsById.values()], tile).find(t => !t.active);
+      const members = groupOf([...tabsById.values()], tile);
+      // Three tiles have no single "other half": the shortcut adds a tab; four are full.
+      if (members.length > 2) return members.length < MAX_TILES ? splitChoice(null, railToggle, 'add') : false;
+      const other = members.find(t => !t.active);
       if (other) return splitChoice(other);
       return false;
     }
@@ -5361,7 +6218,10 @@
     chrome.tabs.update(g[i].id, { active: true });
     return true;
   }
-  window.__ocwSplit = { split: splitTabs, splitWithRecent, splitOrPick, replace: replaceHalf, pick: openSpPick, close: closeSplit, closeHalf, keep: keepHalf, rotate: rotateSplit, swap: swapSides, focus: focusSide, mru: () => mru.slice() };
+  // Rail layouts only: add a tab at the end of the active group, or take one out of it.
+  const addTile = id => usesRail() ? requestPair(splitActive(), tabsById.get(id), 'add', splitActive()) : Promise.resolve(false);
+  const removeTile = id => usesRail() ? requestPair(splitActive(), null, 'remove', tabsById.get(id)) : Promise.resolve(false);
+  window.__ocwSplit = { split: splitTabs, splitWithRecent, splitOrPick, replace: replaceHalf, pick: openSpPick, close: closeSplit, closeHalf, keep: keepHalf, add: addTile, remove: removeTile, rotate: rotateSplit, swap: swapSides, focus: focusSide, mru: () => mru.slice() };
   disposers.push(() => { delete window.__ocwSplit; });
 
   // Shortcuts. Ctrl+Shift+S is taken by Vivaldi (Toggle Footer), so the split combo is Ctrl+Alt+S.
@@ -5405,82 +6265,340 @@
   disposers.push(() => { delete window.__ocwSplitKeys; });
 
   const SPLIT_VIEW = '#webpage-stack > .tiled.visible .webpageview.tiled[data-id]';
-  // Native Vivaldi owns the divider and its drag handle. Frost adds two hover affordances over a live pair:
-  // a pill at the top edge (keep one half, or exit) and a rotate button on the divider.
-  function hoverFade(el, delay) {
+  // Native Vivaldi owns the divider and its drag handle. Frost adds hover affordances over a live split of 2 to 4 tiles:
+  // a chip pair on every tile (keep only this tile, or remove it), revealed from a hot strip on the top edge,
+  // and a swap button on the divider of a two-tile split.
+  // `target` is an element or a function returning the elements to show; `held` keeps them shown while true.
+  function hoverFade(target, delay, held) {
     let timer = 0;
+    const each = fn => { for (const el of [].concat(typeof target === 'function' ? target() : target)) fn(el); };
     return {
-      show() { clearTimeout(timer); timer = 0; el.setAttribute('data-show', ''); },
+      show() { clearTimeout(timer); timer = 0; each(el => el.setAttribute('data-show', '')); },
       hide(now) {
-        if (now) { clearTimeout(timer); timer = 0; el.removeAttribute('data-show'); }
-        else if (!timer) timer = setTimeout(() => { timer = 0; el.removeAttribute('data-show'); }, delay);
+        if (now) { clearTimeout(timer); timer = 0; each(el => el.removeAttribute('data-show')); return; }
+        if (timer) return;
+        const tick = () => {
+          timer = 0;
+          if (held?.()) timer = setTimeout(tick, delay);
+          else each(el => el.removeAttribute('data-show'));
+        };
+        timer = setTimeout(tick, delay);
       },
     };
   }
-  const splitEdge = h('div', 'ocw-split-edge');
-  const splitPill = h('div', 'ocw-split-pill');
-  splitPill.setAttribute('role', 'toolbar');
-  splitPill.setAttribute('aria-label', 'Split view');
+  const CHIP_FADE_MS = 1200;
   // Divider button swaps the two halves (left/right or top/bottom); rotating lives in the split menu.
   const splitRot = railAction('ocw-split-rot', 'Swap sides', () => { const t = splitActive(); return t && swapSides(t.id); });
   splitRot.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m0 0L10 3m2.5 2.5L10 8M13.5 10.5h-10m0 0L6 8m-2.5 2.5L6 13"/></svg>';
-  const pillFade = hoverFade(splitPill, 400), rotFade = hoverFade(splitRot, 300);
-  // Keep buttons map to the tiles by index: 0 is the left/top tile, 1 the right/bottom one.
-  const keepAt = i => {
-    const t = splitActive(), tg = t && tilingOf(t);
-    const pair = tg ? groupOf([...tabsById.values()], tg) : [];
-    if (pair.length === 2) keepHalf(pair[i].id);
-  };
-  const pillBtn = (cls, run) => {
-    const b = h('button', cls);
-    b.type = 'button';
-    b.addEventListener('click', () => { pillFade.hide(true); run(); });
-    return b;
-  };
-  const keepFirst = pillBtn('', () => keepAt(0)), keepSecond = pillBtn('', () => keepAt(1));
-  // Both Keep buttons already exit the split, so the pill has no separate close button.
-  splitPill.append(keepFirst, h('span', 'ocw-split-pill-sep'), keepSecond);
-  // While a Keep button is hovered or focused, the half that will leave the view dims.
-  const splitDim = h('div', 'ocw-split-dim');
-  const splitEls = [splitEdge, splitPill, splitRot, splitDim];
-  let splitRects = null;
-  const dimHalf = i => {
-    const r = splitRects?.[i];
-    if (!r) return splitDim.removeAttribute('data-show');
-    Object.assign(splitDim.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-    splitDim.setAttribute('data-show', '');
-  };
-  const undim = () => splitDim.removeAttribute('data-show');
-  [[keepFirst, 1], [keepSecond, 0]].forEach(([btn, other]) => {
-    btn.addEventListener('pointerenter', () => dimHalf(other));
-    btn.addEventListener('focus', () => dimHalf(other));
-    for (const ev of ['pointerleave', 'blur', 'click']) btn.addEventListener(ev, undim);
-  });
-  // Mini split glyph with the half that stays filled.
-  const keepGlyph = (stacked, second) => {
-    const fill = stacked
-      ? (second ? '<rect x="3.2" y="8.6" width="9.6" height="3.2" rx="1"/>' : '<rect x="3.2" y="4.2" width="9.6" height="3.2" rx="1"/>')
-      : (second ? '<rect x="8.6" y="4.2" width="4.2" height="7.6" rx="1"/>' : '<rect x="3.2" y="4.2" width="4.2" height="7.6" rx="1"/>');
-    const div = stacked ? '<path d="M2 8h12"/>' : '<path d="M8 3v10"/>';
-    return '<svg viewBox="0 0 16 16" aria-hidden="true"><rect class="ocw-split-g-frame" x="1.75" y="2.75" width="12.5" height="10.5" rx="2.5"/><g class="ocw-split-g-div">' + div + '</g><g class="ocw-split-g-fill">' + fill + '</g></svg>';
-  };
-  let splitViews = [], splitIds = null, splitStacked = false, splitGeo = null;
-  function syncPillLabels() {
-    splitRot.toggleAttribute('data-stacked', splitStacked);
-    for (const [btn, word, second] of [[keepFirst, splitStacked ? 'top' : 'left', false], [keepSecond, splitStacked ? 'bottom' : 'right', true]]) {
-      const label = 'Keep ' + word;
-      btn.innerHTML = keepGlyph(splitStacked, second) + '<span>' + label + '</span>';
-      btn.title = label;
-      btn.setAttribute('aria-label', label);
+  // One entry per tile: { view, id, edge (hot strip on its top edge), handle (dot handle that opens the chips), group (chip pair), dim (preview overlay) },
+  // in reading order. Pages swallow pointer events, so each tile's top strip is where the UI sees the pointer, and
+  // only the tile under the pointer shows its chips.
+  let splitTiles = [], splitViews = [], splitIds = null, splitStacked = false, splitGeo = null, hotTile = null;
+  const tileEls = () => splitTiles.flatMap(t => [t.edge, t.handle, t.group, t.dim]);
+  const chipFade = hoverFade(() => hotTile ? [hotTile.group] : [], CHIP_FADE_MS, () => splitTiles.some(t => t.group.matches(':focus-within')));
+  const rotFade = hoverFade(splitRot, 300);
+  // Moving straight from a chip onto a page may not send pointerleave here, so hover is also re-checked while shown.
+  // Hover can also stay stuck on a chip after the pointer left for a page, so a long pause in UI pointer moves
+  // counts as leaving (keyboard focus still holds the chips).
+  let chipWatch = 0, uiMoveAt = 0, chipOpenAt = 0;
+  const CHIP_IDLE_MS = 4000;
+  // The chips open on a click of the pill, so only the chip group itself (or keyboard focus) holds them open.
+  const chipHovered = () => splitTiles.some(t => t.group.matches(':focus-within')) ||
+    performance.now() - chipOpenAt < 1500 ||
+    performance.now() - uiMoveAt < CHIP_IDLE_MS && splitTiles.some(t => t.group.matches(':hover'));
+  const showChips = chipFade.show;
+  // A tile's handle gives way to its chips (same spot) and comes back when they fade.
+  const handleSync = new MutationObserver(recs => {
+    for (const r of recs) {
+      const t = splitTiles.find(x => x.group === r.target);
+      if (!t) continue;
+      t.handle.toggleAttribute('data-hide', t.group.hasAttribute('data-show'));
+      if (r.oldValue === null && t.group.hasAttribute('data-show')) growChips(t.group);
     }
+  });
+  // M7a: the pill grows into the chip bar: the bar opens from the pill's size while the pill fades, then the chips
+  // fade in. Only the bar's width and height animate; its own state stays the CSS fade.
+  function growChips(group) {
+    if (motionOff()) return;
+    const w = group.offsetWidth, ht = group.offsetHeight;
+    if (!w || !ht) return;
+    const box = { boxSizing: 'border-box', overflow: 'hidden' };
+    group.animate([{ ...box, width: '36px', height: '14px' }, { ...box, width: w + 'px', height: ht + 'px' }], { duration: 160, easing: TILE_EASE });
+    for (const k of group.children) k.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 120, delay: 160, easing: 'ease-out', fill: 'backwards' });
   }
-  syncPillLabels();
-  for (const el of [splitEdge, splitPill]) {
-    el.addEventListener('pointerenter', pillFade.show);
-    el.addEventListener('pointerleave', () => pillFade.hide());
+  // Shows the chips of one tile; moving to another tile hands them over at once.
+  // Tiles can move without resizing (a pushed panel, a layout change), so the chips are placed again as they appear.
+  const showTileChips = tile => {
+    if (hotTile !== tile) {
+      hotTile?.group.removeAttribute('data-show');
+      undim();
+      hotTile = tile;
+      positionSplitUi();
+    } else if (!tile.group.hasAttribute('data-show')) positionSplitUi();
+    chipFade.show();
+  };
+  // The pill shows (data-near on the handle) only while the pointer is in that tile's zone: its top strip or its
+  // handle box. A pointer that jumps onto a page sends no leave, so the same idle fallback as the chips applies.
+  let nearTile = null, nearTimer = 0, nearWatch = 0;
+  const nearHovered = () => !!nearTile && performance.now() - uiMoveAt < CHIP_IDLE_MS &&
+    (nearTile.edge.matches(':hover') || nearTile.handle.matches(':hover') || nearTile.group.matches(':hover'));
+  const clearNear = () => {
+    clearTimeout(nearTimer); nearTimer = 0; clearInterval(nearWatch); nearWatch = 0;
+    nearTile?.handle.removeAttribute('data-near'); nearTile = null;
+  };
+  const showNear = tile => {
+    clearTimeout(nearTimer); nearTimer = 0;
+    uiMoveAt = performance.now();
+    if (nearTile !== tile) { nearTile?.handle.removeAttribute('data-near'); nearTile = tile; }
+    tile.handle.setAttribute('data-near', '');
+    clearInterval(nearWatch);
+    nearWatch = setInterval(() => { if (!nearHovered()) clearNear(); }, 400);
+  };
+  const hideNear = () => {
+    if (nearTimer) return;
+    nearTimer = setTimeout(() => { nearTimer = 0; if (!nearHovered()) clearNear(); }, 250);
+  };
+  const closeChips = () => {
+    if (!hotTile?.group.hasAttribute('data-show')) return;
+    undim(); chipFade.hide(true); clearInterval(chipWatch); chipWatch = 0;
+  };
+  // A click outside the chips, or Escape, closes them (clicks over pages never reach this document: idle fade covers those).
+  const onChipOutside = e => { if (hotTile && !hotTile.group.contains(e.target) && !hotTile.handle.contains(e.target)) closeChips(); };
+  const onChipKey = e => { if (e.key === 'Escape' && hotTile?.group.hasAttribute('data-show')) closeChips(); };
+  document.addEventListener('pointerdown', onChipOutside, true);
+  document.addEventListener('keydown', onChipKey, true);
+  chipFade.show = () => {
+    uiMoveAt = performance.now();
+    showChips();
+    clearInterval(chipWatch);
+    chipWatch = setInterval(() => {
+      if (chipHovered()) return;
+      clearInterval(chipWatch); chipWatch = 0;
+      undim(); chipFade.hide();
+    }, 400);
+  };
+  // Preview what an action leaves behind: the listed tiles dim.
+  const dimTiles = ids => { for (const t of splitTiles) t.dim.toggleAttribute('data-show', ids.includes(t.id)); };
+  const undim = () => { for (const t of splitTiles) t.dim.removeAttribute('data-show'); };
+  const KEEP_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect class="ocw-split-g-frame" x="1.75" y="2.75" width="12.5" height="10.5" rx="2.5"/><rect class="ocw-split-g-fill" x="4.2" y="5.2" width="7.6" height="5.6" rx="1"/></svg>';
+  const REMOVE_ICON = '<svg viewBox="0 0 16 16" aria-hidden="true"><path class="ocw-split-g-x" d="M4.5 4.5l7 7m0-7l-7 7"/></svg>';
+  const tabOfView = id => [...tabsById.values()].find(t => String(t.id) === id);
+  function buildSplitTiles(views) {
+    handleSync.disconnect();
+    for (const el of tileEls()) el.remove();
+    hotTile = null; clearNear(); endTileMove();
+    const sorted = views.map(view => ({ view, r: viewBox(view).nat }))
+      .sort((a, b) => Math.abs(a.r.top - b.r.top) > 4 ? a.r.top - b.r.top : a.r.left - b.r.left);
+    splitTiles = sorted.map(({ view }, i) => {
+      const id = view.dataset.id, where = 'tile ' + (i + 1) + ' of ' + sorted.length;
+      const group = h('div', 'ocw-split-chips');
+      group.dataset.id = id;
+      group.setAttribute('role', 'toolbar');
+      group.setAttribute('aria-label', 'Tile ' + (i + 1) + ' of ' + sorted.length);
+      const dim = h('div', 'ocw-split-dim');
+      dim.dataset.id = id;
+      const edge = h('div', 'ocw-split-edge');
+      edge.dataset.id = id;
+      // Decorative dot handle (the chips are the real buttons); its element is a small transparent hit box.
+      const handle = h('div', 'ocw-split-handle');
+      handle.dataset.id = id;
+      handle.setAttribute('aria-hidden', 'true');
+      const pill = h('span', 'ocw-split-pill');
+      handle.append(pill);
+      const chip = (act, text, icon, preview, run) => {
+        const b = h('button', 'ocw-split-chip');
+        b.type = 'button';
+        b.dataset.act = act;
+        b.innerHTML = icon + '<span>' + text + '</span>';
+        b.title = text;
+        b.setAttribute('aria-label', text + ', ' + where);
+        b.addEventListener('pointerenter', preview);
+        b.addEventListener('focus', preview);
+        for (const ev of ['pointerleave', 'blur']) b.addEventListener(ev, undim);
+        b.addEventListener('click', () => {
+          undim(); chipFade.hide(true);
+          const tab = tabOfView(id);
+          if (tab) run(tab.id);
+        });
+        return b;
+      };
+      group.append(
+        chip('keep', 'Keep only this', KEEP_ICON, () => dimTiles(sorted.map(s => s.view.dataset.id).filter(x => x !== id)), keepHalf),
+        chip('remove', 'Remove', REMOVE_ICON, () => dimTiles([id]), closeHalf));
+      const tile = { view, id, edge, handle, pill, group, dim };
+      handleSync.observe(group, { attributes: true, attributeFilter: ['data-show'], attributeOldValue: true });
+      // Hovering the strip or the handle box only reveals the pill; a click on the pill opens the chips and a drag moves the tile.
+      for (const el of [edge, handle]) {
+        el.addEventListener('pointerenter', () => showNear(tile));
+        el.addEventListener('pointerleave', hideNear);
+      }
+      pill.addEventListener('pointerdown', e => beginPillPress(tile, e));
+      group.addEventListener('pointerenter', () => { showTileChips(tile); showNear(tile); });
+      group.addEventListener('pointerleave', () => { chipFade.hide(); hideNear(); });
+      group.addEventListener('focusin', () => showTileChips(tile));
+      group.addEventListener('focusout', () => chipFade.hide());
+      return tile;
+    });
   }
-  splitPill.addEventListener('focusin', pillFade.show);
-  splitPill.addEventListener('focusout', () => pillFade.hide());
+  // Pressing a tile's pill: a click opens that tile's chips, a drag of more than 4px moves the tile. The move reuses the
+  // drop shield, the adaptive zones and the live layout preview of dragging a tab onto a split; the source leaf is
+  // removed from the current tree and inserted at the zone (planMove), and the result goes through changeTiles.
+  let tileMove = null;
+  function endTileMove() {
+    if (!tileMove) return;
+    const { abort, pill, pointer, lift, dropped } = tileMove;
+    tileMove = null;
+    abort.abort();
+    // Cancelled: the carried tile settles back and the others return home. A drop keeps the pose until the layout arrives.
+    if (!dropped && lift) { lift.release(); reflowTiles(null, null); }
+    rootCls.remove('ocw-tab-capture');
+    shield.remove();
+    shield.removeAttribute('data-tiled');
+    showPreview(null);
+    for (const el of halves) { delete el.dataset.hot; el.hidden = false; el.removeAttribute('style'); el.replaceChildren(); }
+    for (const el of [...shield.querySelectorAll('[data-dyn]')]) el.remove();
+    if (pill.hasPointerCapture?.(pointer)) pill.releasePointerCapture(pointer);
+    pill.removeAttribute('data-drag');
+  }
+  function beginPillPress(tile, e) {
+    if (e.button !== 0 || !e.isPrimary || e.pointerType === 'touch' || tileMove || splitDrag) return;
+    e.preventDefault();
+    const pill = e.currentTarget, pointer = e.pointerId, abort = new AbortController();
+    const st = tileMove = { abort, pill, pointer, started: false };
+    pill.setPointerCapture(pointer);
+    const x0 = e.clientX, y0 = e.clientY;
+    const SIDES = ['left', 'right', 'top', 'bottom'];
+    const active = splitActive(), tg = active && liveTile(active);
+    const members = tg ? groupOf([...tabsById.values()], tg) : [];
+    const source = tabOfView(tile.id);
+    // Builds the shield and the zones; false when this split cannot take a move (the press then only opens the chips).
+    function begin() {
+      const targets = splitTiles.map(t => ({ tab: tabOfView(t.id), rect: viewBox(t.view).nat }));
+      if (!tg || !source || members.length < 2 || members.length > MAX_TILES || !usesRail() ||
+          targets.length !== members.length || targets.some(v => !v.tab || !members.some(t => t.id === v.tab.id))) return false;
+      const r = {
+        left: Math.min(...targets.map(v => v.rect.left)), right: Math.max(...targets.map(v => v.rect.right)),
+        top: Math.min(...targets.map(v => v.rect.top)), bottom: Math.max(...targets.map(v => v.rect.bottom)),
+      };
+      const left = Math.max(r.left, rail.getBoundingClientRect().right), height = r.bottom - r.top;
+      if (r.right - left < 240 || height < 100) return false;
+      const area = { left: 0, top: 0, width: r.right - left, height };
+      Object.assign(shield.style, { left: left + 'px', top: r.top + 'px', width: area.width + 'px', height: height + 'px' });
+      shield.setAttribute('data-tiled', '');
+      for (const el of halves) el.hidden = true;
+      const zones = [], edges = [], tileHits = [];
+      // A zone for a planned outcome: no zone when the shape is not allowed, a no-op zone when it changes nothing.
+      const zone = (kind, side, box, extra, plan) => {
+        if (!plan) return null;
+        const el = h('div', 'ocw-split-half');
+        Object.assign(el.dataset, { kind, side: side || '', dyn: '' });
+        Object.assign(el.style, {
+          left: box.left - left + 'px', top: box.top - r.top + 'px', bottom: 'auto',
+          width: Math.max(0, box.width) + 'px', height: Math.max(0, box.height) + 'px',
+        });
+        shield.append(el);
+        const z = { el, kind, side, noop: !!plan.noop, ...extra };
+        if (!plan.noop) z.preview = treeRects(plan.next, area).map(rc => ({ ...rc, isNew: rc.id === source.id }));
+        zones.push(z);
+        return z;
+      };
+      for (const side of SIDES) {
+        const W = 24;
+        const box = side === 'left' ? { left, top: r.top, width: W, height }
+          : side === 'right' ? { left: r.right - W, top: r.top, width: W, height }
+          : side === 'top' ? { left, top: r.top, width: area.width, height: W }
+          : { left, top: r.bottom - W, width: area.width, height: W };
+        const z = zone('edge', side, box, {}, planMove(members, tg, source.id, 'edge', null, side));
+        if (z) edges.push(z);
+      }
+      for (const { tab, rect } of targets) {
+        const l = Math.max(rect.left, left);
+        const box = { left: l + 8, top: rect.top + 8, width: rect.right - l - 16, height: rect.height - 16 };
+        const hit = { left: l, right: rect.right, top: rect.top, bottom: rect.bottom, splits: {} };
+        hit.replace = zone('replace', '', box, { tab }, planMove(members, tg, source.id, 'replace', tab.id));
+        if (tab.id === source.id) { tileHits.push(hit); continue; } // the source's own tile is a no-op
+        for (const side of SIDES) {
+          const z = zone('split', side, box, { tab }, planMove(members, tg, source.id, 'split', tab.id, side));
+          if (z) hit.splits[side] = z;
+        }
+        tileHits.push(hit);
+      }
+      // Same pointer-to-zone rule as dragging a tab: outer bands (24px) first, then the nearest tile; its outer 30%
+      // per side is that side's split zone (when allowed) and the rest is the swap zone.
+      st.pick = (x, y) => {
+        const d = { left: x - left, right: r.right - x, top: y - r.top, bottom: r.bottom - y };
+        const edge = edges.filter(z => d[z.side] < 24).sort((p, q) => d[p.side] - d[q.side])[0];
+        if (edge) return edge;
+        let best = null, bestD = Infinity;
+        for (const t of tileHits) {
+          const dx = Math.max(t.left - x, 0, x - t.right), dy = Math.max(t.top - y, 0, y - t.bottom);
+          if (dx * dx + dy * dy < bestD) { best = t; bestD = dx * dx + dy * dy; }
+        }
+        if (!best) return null;
+        const w = best.right - best.left, ht = best.bottom - best.top;
+        const rd = { left: (x - best.left) / w, right: (best.right - x) / w, top: (y - best.top) / ht, bottom: (best.bottom - y) / ht };
+        const side = SIDES.reduce((a, k) => rd[k] < rd[a] ? k : a, 'left');
+        return rd[side] < 0.3 && best.splits[side] || best.replace;
+      };
+      st.zones = zones;
+      // Layout rects and the shield origin, for the live reflow and the landing glide (M5a).
+      st.nat = new Map(splitTiles.map(t => [t.id, viewBox(t.view).nat]));
+      st.origin = { left, top: r.top };
+      document.body.append(shield);
+      return true;
+    }
+    function move(ev) {
+      if (ev.pointerId !== pointer) return;
+      if (!pill.isConnected || (!ev.buttons && ev.type === 'pointermove')) return endTileMove();
+      const x = ev.clientX, y = ev.clientY;
+      if (!st.started) {
+        if (Math.hypot(x - x0, y - y0) <= 4) return;
+        st.started = true;
+        if (!begin()) { endTileMove(); return; }
+        clearNear(); chipFade.hide(true);
+        if (pill.hasPointerCapture(pointer)) pill.releasePointerCapture(pointer);
+        pill.setAttribute('data-drag', '');
+        rootCls.add('ocw-tab-capture');
+        cancelTileAnims();
+        st.lift = tileLift(tile.view);
+      }
+      st.lift?.move(x - x0, y - y0);
+      const hit = document.elementFromPoint(x, y);
+      const zone = hit === shield ? st.pick(x, y) : null;
+      for (const z of st.zones) { if (z === zone) z.el.dataset.hot = ''; else delete z.el.dataset.hot; }
+      if (st.previewZone !== (zone || null)) {
+        st.previewZone = zone || null;
+        const next = zone && !zone.noop ? zone.preview : null;
+        showPreview(next, !next);
+        if (st.lift) reflowTiles(tile.id, next, st.origin);
+      }
+      if (ev.type !== 'pointerup') return;
+      const { lift, nat } = st, landed = !!zone && !zone.noop;
+      st.dropped = landed;
+      endTileMove();
+      if (!landed) return;
+      // The carried tile and the previewed layout stay as they are until the real layout arrives, then glide into place.
+      if (lift) motionArm('move', { nat, settle: lift.drop });
+      requestPair(active, source, 'move', zone.kind === 'edge' ? source : zone.tab, { kind: zone.kind, side: zone.side })
+        .then(ok => { if (lift) motionDone(ok); });
+    }
+    const opts = { signal: abort.signal, capture: true };
+    window.addEventListener('pointermove', move, opts);
+    window.addEventListener('pointerup', ev => {
+      if (ev.pointerId !== pointer) return;
+      if (st.started) return move(ev);
+      endTileMove();
+      // No movement: a click opens this tile's chips.
+      chipOpenAt = uiMoveAt = performance.now();
+      showTileChips(tile);
+    }, opts);
+    window.addEventListener('pointercancel', endTileMove, opts);
+    window.addEventListener('blur', endTileMove, { signal: abort.signal });
+    window.addEventListener('keydown', ev => {
+      if (ev.key !== 'Escape') return;
+      ev.preventDefault(); ev.stopImmediatePropagation(); endTileMove();
+    }, opts);
+  }
   splitRot.addEventListener('pointerenter', rotFade.show);
   splitRot.addEventListener('pointerleave', () => rotFade.hide());
   splitRot.addEventListener('focusin', rotFade.show);
@@ -5488,6 +6606,7 @@
   // The divider lives in the UI, so hovering its gap reaches this document (pages never do).
   let rotIdle = 0;
   const onSplitMove = e => {
+    uiMoveAt = performance.now();
     const g = splitGeo;
     if (!g || !splitRot.isConnected) return;
     const onBtn = splitRot.contains(e.target);
@@ -5502,64 +6621,111 @@
     else if (!onBtn) rotFade.hide();
   };
   document.addEventListener('pointermove', onSplitMove, { passive: true, capture: true });
-  const removeSplitUi = () => { splitGeo = null; splitRects = null; undim(); pillFade.hide(true); rotFade.hide(true); for (const el of splitEls) el.remove(); };
+  const removeSplitUi = () => {
+    splitGeo = null; undim(); for (const t of splitTiles) t.group.removeAttribute('data-show'); chipFade.hide(true);
+    rotFade.hide(true); clearInterval(chipWatch); chipWatch = 0; clearNear(); endTileMove();
+    for (const el of [splitRot, ...tileEls()]) el.remove();
+  };
+  const overlaps = (a, b) => a.left < b.right - 1 && b.left < a.right - 1 && a.top < b.bottom - 1 && b.top < a.bottom - 1;
   function positionSplitUi() {
-    if (splitViews.length !== 2 || appearanceDisposed) return;
-    const [a, b] = splitViews.map(v => v.getBoundingClientRect()).sort((a, b) => splitStacked ? a.top - b.top : a.left - b.left);
-    if (!a.width || !b.width || !a.height || !b.height || (splitStacked ? a.bottom > b.top + 1 : a.right > b.left + 1)) {
-      splitGeo = splitRects = null;
-      undim();
-      for (const el of splitEls) el.remove();
-      return;
-    }
-    splitRects = [a, b];
-    // The hot strip and pill sit at the top edge of the content area, centered on it.
-    const area = splitViews[0].closest('#webpage-stack > .tiled')?.getBoundingClientRect();
-    const top = area ? area.top : Math.min(a.top, b.top) - 8;
-    const mid = area ? (area.left + area.right) / 2 : (Math.min(a.left, b.left) + Math.max(a.right, b.right)) / 2;
-    // Clamped to the window so a narrow or resized window never pushes them past an edge.
+    if (splitTiles.length < 2 || appearanceDisposed || carrying) return;
+    // Layout rects: a running tile animation must not drag the handles and chips along.
+    const rects = splitTiles.map(t => viewBox(t.view).nat);
+    if (rects.some(r => !r.width || !r.height) || rects.some((r, i) => rects.some((o, j) => j > i && overlaps(r, o)))) return removeSplitUi();
+    // Every tile has a hot strip along its own top edge and its chip pair at its own top centre.
+    for (const el of tileEls()) if (!el.isConnected) document.body.append(el);
+    // Clamped to the window so a narrow or resized window never pushes a chip pair past an edge.
     const clampX = (x, halfWidth) => Math.max(8 + halfWidth, Math.min(innerWidth - 8 - halfWidth, x));
-    splitEdge.style.left = Math.round(clampX(mid, 140)) + 'px';
-    splitPill.style.left = Math.round(clampX(mid, (splitPill.offsetWidth || 240) / 2)) + 'px';
-    splitEdge.style.top = Math.round(top) + 'px';
-    splitPill.style.top = Math.round(top + 6) + 'px';
-    // Rotate button: centered on the divider; hovering the gap (plus a little slack) reveals it.
+    splitTiles.forEach((t, i) => {
+      const r = rects[i];
+      t.group.style.left = Math.round(clampX((r.left + r.right) / 2, (t.group.offsetWidth || 220) / 2)) + 'px';
+      t.group.style.top = Math.round(r.top + 6) + 'px';
+      Object.assign(t.handle.style, { left: t.group.style.left, top: Math.round(r.top) + 'px' });
+      Object.assign(t.edge.style, { left: Math.round(r.left) + 'px', top: Math.round(r.top) + 'px', width: Math.round(r.width) + 'px' });
+      Object.assign(t.dim.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+    });
+    // Swap button: only for two tiles, centered on the divider; hovering the gap (plus a little slack) reveals it.
+    if (splitTiles.length !== 2) { splitGeo = null; rotFade.hide(true); splitRot.remove(); return; }
+    const [a, b] = [...rects].sort((a, b) => splitStacked ? a.top - b.top : a.left - b.left);
     const tol = 6;
     splitGeo = splitStacked
       ? { x0: Math.max(a.left, b.left), x1: Math.min(a.right, b.right), y0: a.bottom - tol, y1: b.top + tol }
       : { x0: a.right - tol, x1: b.left + tol, y0: Math.max(a.top, b.top), y1: Math.min(a.bottom, b.bottom) };
+    splitRot.toggleAttribute('data-stacked', splitStacked);
     splitRot.style.left = Math.round((splitGeo.x0 + splitGeo.x1) / 2) + 'px';
     splitRot.style.top = Math.round((splitGeo.y0 + splitGeo.y1) / 2) + 'px';
-    for (const el of splitEls) if (!el.isConnected) document.body.append(el);
+    if (!splitRot.isConnected) document.body.append(splitRot);
   }
-  const splitResize = new ResizeObserver(positionSplitUi);
+  // Tiles can move without a resize event (divider, a tile added or removed, a tree applied, a pushed panel), so
+  // every size or style change of the views or their stack schedules one placement per frame. Style changes only
+  // place the UI when a tile's rect really changed.
+  let posRaf = 0, posForce = false, posSig = '';
+  const rectSig = () => splitViews.map(v => { const r = viewBox(v).nat; return [r.left, r.top, r.width, r.height].map(Math.round).join(','); }).join('|') + '@' + innerWidth + 'x' + innerHeight;
+  function schedulePosition(force = true) {
+    posForce ||= force;
+    if (posRaf) return;
+    posRaf = requestAnimationFrame(() => {
+      posRaf = 0;
+      const sig = rectSig(), forced = posForce;
+      posForce = false;
+      if (!forced && sig === posSig) return;
+      posSig = sig;
+      positionSplitUi();
+    });
+  }
+  const splitResize = new ResizeObserver(() => schedulePosition());
+  const splitStyleMo = new MutationObserver(recs => {
+    if (splitTiles.length && !recs.every(r => r.target.closest?.('.ocw-start'))) schedulePosition(false);
+  });
   function bindSplitViews() {
     const views = splitIds ? [...document.querySelectorAll(SPLIT_VIEW)].filter(v => splitIds.has(v.dataset.id)) : [];
-    if (views.length === splitViews.length && views.every((v, i) => splitViews[i] === v)) return;
-    splitResize.disconnect();
+    if (splitTiles.length === views.length && views.length === splitViews.length && views.every((v, i) => splitViews[i] === v)) return;
+    splitResize.disconnect(); splitStyleMo.disconnect();
+    if (!splitIds || views.length < 2 || views.length !== splitIds.size) {
+      // Tab data and the tiled views update at different moments: forget these views so the next pass rebuilds.
+      splitViews = [];
+      removeSplitUi();
+      for (const t of splitTiles) { t.group.remove(); t.dim.remove(); t.handle.remove(); }
+      splitTiles = [];
+      return;
+    }
     splitViews = views;
-    if (views.length !== 2) return removeSplitUi();
     for (const view of views) splitResize.observe(view);
+    const stack = document.getElementById('webpage-stack');
+    if (stack) { splitResize.observe(stack); splitStyleMo.observe(stack, { attributes: true, attributeFilter: ['style', 'class'], subtree: true }); }
+    buildSplitTiles(views);
     positionSplitUi();
+    posSig = rectSig();
   }
   function syncSplitExit(active) {
     const tile = active && tilingOf(active);
     if (!tile && !splitIds) return;
-    const pair = tile ? groupOf([...tabsById.values()], tile) : [];
-    splitIds = pair.length === 2 ? new Set(pair.map(t => String(t.id))) : null;
-    if (isStacked(tile) !== splitStacked) { splitStacked = isStacked(tile); syncPillLabels(); }
+    const group = tile ? groupOf([...tabsById.values()], tile) : [];
+    splitIds = group.length >= 2 && group.length <= MAX_TILES ? new Set(group.map(t => String(t.id))) : null;
+    splitStacked = isStacked(tile);
     bindSplitViews();
     positionSplitUi();
+    retryBind(0);
   }
-  uiWatch(() => {
-    if (splitIds && (splitViews.length !== 2 || splitViews.some(v => !v.isConnected))) bindSplitViews();
-  });
+  const splitStale = () => splitIds && (splitTiles.length !== splitIds.size || splitViews.some(v => !v.isConnected));
+  // The views can settle after the last UI mutation, so a short retry catches a group that is still out of step.
+  let bindRetry = 0;
+  function retryBind(n) {
+    clearTimeout(bindRetry);
+    if (n < 8 && splitStale()) bindRetry = setTimeout(() => { bindSplitViews(); retryBind(n + 1); }, 250);
+  }
+  uiWatch(() => { if (splitStale()) bindSplitViews(); else if (splitTiles.length) schedulePosition(false); });
   window.addEventListener('resize', positionSplitUi);
   disposers.push(() => {
     document.removeEventListener('pointermove', onSplitMove, true);
     window.removeEventListener('resize', positionSplitUi);
-    clearTimeout(rotIdle);
-    splitResize.disconnect(); removeSplitUi(); splitIds = null; splitViews = [];
+    clearTimeout(rotIdle); clearTimeout(bindRetry);
+    document.removeEventListener('pointerdown', onChipOutside, true);
+    document.removeEventListener('keydown', onChipKey, true);
+    cancelAnimationFrame(posRaf); posRaf = 0;
+    splitResize.disconnect(); splitStyleMo.disconnect(); removeSplitUi(); splitIds = null; splitViews = [];
+    for (const t of splitTiles) { t.group.remove(); t.dim.remove(); t.handle.remove(); }
+    splitTiles = [];
   });
 
   // Window controls live in the top edge of the frame, beside the drag strip.
@@ -6544,9 +7710,16 @@
       const shot = Object.assign(document.createElement('img'), { className: 'ocw-qw-shot', alt: '', hidden: true });
       pv.appendChild(shot);
       const meta = h('div', 'ocw-qw-meta');
-      if (internalGlyph(t.url)) meta.appendChild(h('span','ocw-internal-icon',internalGlyph(t.url)));
-      else if (isHome) meta.appendChild(homeIcon('ocw-qw-home'));
-      else if (favOf(t)) meta.appendChild(Object.assign(document.createElement('img'), { src: favOf(t), alt: '' }));
+      const metaIcon = internalGlyph(t.url) ? h('span','ocw-internal-icon',internalGlyph(t.url))
+        : isHome ? homeIcon('ocw-qw-home')
+        : favOf(t) ? Object.assign(document.createElement('img'), { src: favOf(t), alt: '' }) : null;
+      // Asleep: the moon sits in a notch cut out of the small icon (CSS), like the tab lists.
+      if (metaIcon && t.discarded && !t.active) {
+        const wrap = document.createElement('i');
+        wrap.className = 'ocw-qw-ic';
+        wrap.append(metaIcon);
+        meta.appendChild(wrap);
+      } else if (metaIcon) meta.appendChild(metaIcon);
       const mt = h('div', 'ocw-qw-mt');
       mt.append(Object.assign(document.createElement('span'), { className: 'ocw-qw-tt', textContent: qspClean(label(t)) }), Object.assign(document.createElement('span'), { className: 'ocw-qw-hs', textContent: host(t) }));
       meta.appendChild(mt);
@@ -6555,7 +7728,7 @@
       x.addEventListener('mousedown', e => e.stopPropagation());
       x.addEventListener('click', e => { e.stopPropagation(); qw.idx = i; closeQwTab(); qwFocus(); });
       if (t.discarded) pv.classList.add('ocw-qw-asleep');
-      if (t.mutedInfo?.muted || t.audible || t.discarded) pv.append(previewState(t));
+      if (t.mutedInfo?.muted || t.audible) pv.append(previewState(t));
       pv.append(x);
       card.append(pv, meta);
       card.addEventListener('click', () => { qw.idx = i; commitQw(true); });
@@ -7342,6 +8515,96 @@
     });
   }
 
+  // ---- Split view: every tile hides its scrollbars; wheel, touchpad and keyboard scrolling keep working. The state
+  // only changes when a page joins or leaves a split (when its tile resizes anyway), so removing the scrollbar
+  // causes no extra reflow. The CSS is a user stylesheet injected into the tile's <webview> (not subject to the
+  // page's CSP); a page attribute switches it. ----
+  // Every page also gets Frost's scrollbar (Figma 165 · S4): a thin rounded thumb with no track or arrows,
+  // invisible while idle, shown while the page (or a box inside it) scrolls or the pointer is near the right edge.
+  // User-origin !important beats the page's own scrollbar styles; the split rule above is more specific, so tiles
+  // in a split keep no scrollbar at all.
+  {
+    const SB_CSS = 'html[data-ocw-idle], html[data-ocw-idle] * { scrollbar-width: none !important; }';
+    const THIN_CSS = [
+      'html, html * { scrollbar-width: auto !important; scrollbar-color: auto !important; }',
+      '::-webkit-scrollbar { width: 10px !important; height: 10px !important; background: transparent !important; }',
+      '::-webkit-scrollbar-track, ::-webkit-scrollbar-track-piece, ::-webkit-scrollbar-corner { background: transparent !important; border: 0 !important; box-shadow: none !important; }',
+      '::-webkit-scrollbar-button { display: none !important; width: 0 !important; height: 0 !important; }',
+      '::-webkit-scrollbar-thumb { min-height: 32px; min-width: 32px; border: 2px solid transparent !important; border-radius: 99px !important; background: transparent padding-box !important; box-shadow: none !important; }',
+      'html[data-ocw-sb]::-webkit-scrollbar-thumb, html[data-ocw-sb] ::-webkit-scrollbar-thumb { background-color: rgb(var(--ocw-sb-ink, 128 128 128) / 0.32) !important; }',
+      'html[data-ocw-sb]::-webkit-scrollbar-thumb:hover, html[data-ocw-sb] ::-webkit-scrollbar-thumb:hover, html[data-ocw-sb]::-webkit-scrollbar-thumb:active, html[data-ocw-sb] ::-webkit-scrollbar-thumb:active { background-color: rgb(var(--ocw-sb-ink, 128 128 128) / 0.5) !important; }',
+    ].join('\n');
+    // Runs once per document: shows the thumb for 900ms after the last scroll or pointer move near the right edge,
+    // and picks a light or dark thumb from the page background.
+    const THIN_JS = `(() => {
+      if (window.__ocwSb) return; window.__ocwSb = 1;
+      const d = document.documentElement; let t = 0;
+      const ink = () => {
+        const bg = [document.body, d].map(e => e && getComputedStyle(e).backgroundColor).find(c => c && !/rgba\\(0, 0, 0, 0\\)|transparent/.test(c)) || 'rgb(255, 255, 255)';
+        const [r, g, b] = (bg.match(/[\\d.]+/g) || [255, 255, 255]).map(Number);
+        d.style.setProperty('--ocw-sb-ink', (0.299 * r + 0.587 * g + 0.114 * b) < 128 ? '230 231 236' : '30 32 40');
+      };
+      const show = () => { if (!t) ink(); d.setAttribute('data-ocw-sb', ''); clearTimeout(t); t = setTimeout(() => { t = 0; d.removeAttribute('data-ocw-sb'); }, 900); };
+      addEventListener('scroll', show, { capture: true, passive: true });
+      addEventListener('mousemove', e => { if (innerWidth - e.clientX < 24) show(); }, { passive: true });
+    })()`;
+    const sbStyle = wv => {
+      try {
+        wv.insertCSS({ code: THIN_CSS }, () => void chrome.runtime.lastError);
+        wv.executeScript({ code: THIN_JS }, () => void chrome.runtime.lastError);
+      } catch { /* webview gone or not ready */ }
+    };
+    // Keyed by tab id, not by <webview>: leaving a split moves the same page into a new <webview> element.
+    const sbState = new Map(); // tab id -> true while its page is marked idle
+    const sbHooked = new WeakSet();
+    const sbTimers = [];
+    const sbSet = (id, wv, idle) => {
+      if ((sbState.get(id) || false) === idle) return;
+      if (idle) sbState.set(id, true); else sbState.delete(id);
+      try {
+        if (idle) wv.insertCSS({ code: SB_CSS }, () => void chrome.runtime.lastError);
+        wv.executeScript({ code: `document.documentElement.toggleAttribute('data-ocw-idle', ${idle})` }, () => void chrome.runtime.lastError);
+      } catch { /* webview gone or not ready */ }
+    };
+    const sbRun = () => {
+      if (windowId == null) return;
+      {
+        const inSplit = new Set(document.querySelectorAll('#webpage-stack > .tiled.visible .webpageview.tiled[data-id]'));
+        for (const view of document.querySelectorAll('#webpage-stack .webpageview[data-id]')) {
+          const wv = view.querySelector('webview');
+          if (!wv) continue;
+          if (!sbHooked.has(wv)) {
+            sbHooked.add(wv);
+            // A new document starts without the stylesheet and the attribute: forget the state and mark it again.
+            const reset = e => { if (e.isTopLevel === false) return; sbStyle(wv); sbState.delete(view.dataset.id); sbSync(); };
+            wv.addEventListener('loadcommit', reset);
+            wv.addEventListener('contentload', reset);
+            sbStyle(wv);
+          }
+          sbSet(view.dataset.id, wv, inSplit.has(view));
+        }
+      }
+    };
+    // Vivaldi updates the tile classes shortly after the tab events, so check again a little later.
+    const sbSync = () => {
+      sbTimers.splice(0).forEach(clearTimeout);
+      sbTimers.push(setTimeout(sbRun, 120), setTimeout(sbRun, 700));
+    };
+    const sbOnUpdated = (id, change) => { if ('vivExtData' in change || change.status) sbSync(); };
+    chrome.tabs.onActivated.addListener(sbSync);
+    chrome.tabs.onUpdated.addListener(sbOnUpdated);
+    setTimeout(sbSync, 1500);
+    disposers.push(() => {
+      sbTimers.splice(0).forEach(clearTimeout);
+      chrome.tabs.onActivated.removeListener(sbSync);
+      chrome.tabs.onUpdated.removeListener(sbOnUpdated);
+      for (const view of document.querySelectorAll('#webpage-stack .webpageview[data-id]')) {
+        const wv = view.querySelector('webview');
+        if (wv && sbState.get(view.dataset.id)) sbSet(view.dataset.id, wv, false);
+      }
+    });
+  }
+
   // ---- AI side panel (Figma "47 AI panel"): the official claude.ai / chatgpt.com / gemini.google.com page in a
   // <webview> that shares the normal profile, so the user's own signed-in account (and plan) is used.
   // No provider API, no cookies or tokens are read, and nothing is ever submitted for the user: prompts are only
@@ -7649,6 +8912,10 @@
         const css = '[data-incognito],[class*="incognito-frame-in"]{box-shadow:0 0 0 6.25rem #0f0f0f!important}[data-testid="incognito-frame"]{color:#e8e6e3!important}';
         v.addEventListener('loadcommit', e => { if (e.isTopLevel) try { v.insertCSS({ code: css }); } catch { /* keep Claude\'s own frame */ } });
       }
+      // A <webview> denies downloads unless the embedder allows them, so the site's own download buttons did nothing.
+      v.addEventListener('permissionrequest', e => {
+        if (e.permission === 'download' && current(id, v)) try { e.request.allow(); } catch { /* keep the default deny */ }
+      });
       body.appendChild(v);
       views[id] = v;
       v.src = urlOf(id);
@@ -8000,7 +9267,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.19';
+    const FROST_VERSION = '1.0.20';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';

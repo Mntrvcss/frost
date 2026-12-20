@@ -3,8 +3,8 @@ html:not([data-frost-off~="xDock"]) {
 
 /* Left column: X's own collapsed (icon-only) sidebar mode. The dock and its column are matched
    structurally with :has() so they are styled from the first paint, with no JS tagging. */
-:has(> .sticky nav[aria-label="Primary"]) { --x-sidebar-expanded: 0 !important; }
-.sticky:has(nav[aria-label="Primary"]) {
+:has(> .sticky nav > a[href="/home"]) { --x-sidebar-expanded: 0 !important; }
+.sticky:has(nav > a[href="/home"]) {
   top: calc(50vh - 260px) !important;
   height: auto !important;
   width: 64px !important;
@@ -18,27 +18,28 @@ html:not([data-frost-off~="xDock"]) {
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
 }
-.sticky:has(nav[aria-label="Primary"]) > * { width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; justify-content: center !important; align-items: center !important; }
+.sticky:has(nav > a[href="/home"]) > * { width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; justify-content: center !important; align-items: center !important; }
 /* The logo wrapper is a div on /home but an h1 on every other route: match both so it never changes size or margin. */
-.sticky:has(nav[aria-label="Primary"]) > :first-child { height: 52px !important; }
-.sticky:has(nav[aria-label="Primary"]) > :first-child > a { margin: 0 !important; }
-.sticky:has(nav[aria-label="Primary"]) [class*="container-type"] { container-type: normal !important; flex: none !important; min-height: 0 !important; }
-.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] { align-items: center !important; overflow: visible !important; -webkit-mask: none !important; mask: none !important; padding: 0 !important; gap: 2px; }
-.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > a,
-.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > button { width: 44px !important; height: 44px !important; justify-content: center !important; margin: 0 !important; }
-.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > :is(a, button) > span { padding: 8px !important; border-radius: 14px !important; }
-.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] svg { width: 22px !important; height: 22px !important; }
-.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > :is(a, button):not([aria-current="page"]) svg { opacity: 0.62; transition: opacity 0.15s ease; }
-.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > :is(a, button):hover svg { opacity: 1; }
-.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > a[aria-current="page"] > span { background: rgb(255 255 255 / 0.1) !important; }
+.sticky:has(nav > a[href="/home"]) > :first-child { height: 52px !important; }
+.sticky:has(nav > a[href="/home"]) > :first-child > a { margin: 0 !important; }
+.sticky:has(nav > a[href="/home"]) [class*="container-type"] { container-type: normal !important; flex: none !important; min-height: 0 !important; }
+.sticky:has(nav > a[href="/home"]) nav:has(> a[href="/home"]) { align-items: center !important; overflow: visible !important; -webkit-mask: none !important; mask: none !important; padding: 0 !important; gap: 2px; }
+.sticky:has(nav > a[href="/home"]) nav:has(> a[href="/home"]) > a,
+.sticky:has(nav > a[href="/home"]) nav:has(> a[href="/home"]) > button { width: 44px !important; height: 44px !important; justify-content: center !important; margin: 0 !important; }
+.sticky:has(nav > a[href="/home"]) nav:has(> a[href="/home"]) > :is(a, button) > span { padding: 8px !important; border-radius: 14px !important; }
+.sticky:has(nav > a[href="/home"]) nav:has(> a[href="/home"]) svg { width: 22px !important; height: 22px !important; }
+.sticky:has(nav > a[href="/home"]) nav:has(> a[href="/home"]) > :is(a, button):not([aria-current="page"]) svg { opacity: 0.62; transition: opacity 0.15s ease; }
+.sticky:has(nav > a[href="/home"]) nav:has(> a[href="/home"]) > :is(a, button):hover svg { opacity: 1; }
+.sticky:has(nav > a[href="/home"]) nav:has(> a[href="/home"]) > a[aria-current="page"] > span { background: rgb(255 255 255 / 0.1) !important; }
+/* The dock is found by its Home link and items by their address, so any X language matches. */
 /* Trimmed dock: Home, Explore, Notifications, Chat, Profile, More. */
-.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > a:is([aria-label="Calls"], [aria-label="Grok"], [aria-label="History"], [aria-label="Creator Studio"], [aria-label="Articles"], [data-testid="premium-signup-tab"]) { display: none !important; }
+.sticky:has(nav > a[href="/home"]) nav:has(> a[href="/home"]) > a:is([href="/i/calls"], [href="/i/grok"], [href="/i/history"], [href="/i/jf/creators/studio"], [href="/compose/articles"], [href="/i/premium_sign_up"], [data-testid="premium-signup-tab"]) { display: none !important; }
 /* Post: white circle with the compose icon. */
-.sticky:has(nav[aria-label="Primary"]) div:has(> #sidebar-compose-post) { padding: 10px 0 4px !important; display: flex !important; justify-content: center !important; }
+.sticky:has(nav > a[href="/home"]) div:has(> #sidebar-compose-post) { padding: 10px 0 4px !important; display: flex !important; justify-content: center !important; }
 #sidebar-compose-post { width: 44px !important; height: 44px !important; min-width: 0 !important; padding: 0 !important; border-radius: 50% !important; justify-content: center !important; box-shadow: 0 6px 18px rgb(0 0 0 / 0.35); }
 /* Account: avatar only. */
-.sticky:has(nav[aria-label="Primary"]) button[aria-label="Account menu"] { width: 44px !important; height: 44px !important; padding: 2px !important; margin: 4px auto 0 !important; justify-content: center !important; border-radius: 50% !important; }
-.sticky:has(nav[aria-label="Primary"]) button[aria-label="Account menu"] > :not(:first-child) { display: none !important; }
+.sticky:has(nav > a[href="/home"]) button:is([aria-label="Account menu"], [aria-label="Menú de la cuenta"]) { width: 44px !important; height: 44px !important; padding: 2px !important; margin: 4px auto 0 !important; justify-content: center !important; border-radius: 50% !important; }
+.sticky:has(nav > a[href="/home"]) button:is([aria-label="Account menu"], [aria-label="Menú de la cuenta"]) > :not(:first-child) { display: none !important; }
 
 }
 html:not([data-frost-off~="xTabsTrends"]) {
@@ -67,7 +68,7 @@ aside section[data-ocw-x="keep"] {
   border-color: rgb(255 255 255 / 0.07) !important;
   box-shadow: 0 18px 40px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
-aside nav[aria-label="Footer"] { opacity: 0.5; }
+aside nav { opacity: 0.5; }
 /* Tab bar stays inside its column: it shrinks and scrolls sideways (scrollbar hidden) when X adds pinned
    feeds, and the "+" button next to it never shrinks. */
 main header [role="tablist"] { flex: 0 1 auto !important; min-width: 0 !important; max-width: calc(100% - 56px) !important; overflow-x: auto !important; scrollbar-width: none; overscroll-behavior-x: contain; }
@@ -85,7 +86,7 @@ html:not([data-frost-off~="xDock"]) {
 
 /* X draws squircle corners (corner-shape: superellipse); our glass surfaces want true round pills. */
 main header [role="tablist"], main header [role="tablist"] > button,
-.sticky:has(nav[aria-label="Primary"]), .sticky:has(nav[aria-label="Primary"]) *, #sidebar-compose-post,
+.sticky:has(nav > a[href="/home"]), .sticky:has(nav > a[href="/home"]) *, #sidebar-compose-post,
 aside form[role="search"] *, aside section[data-ocw-x] { corner-shape: round !important; }
 
 /* No lines: X dividers and column borders off; spacing separates posts. */
@@ -98,9 +99,9 @@ main, main header div:has(> [role="tablist"]) { border-color: transparent !impor
 }
 html:not([data-frost-off~="xTabsTrends"]) {
 /* Right column: narrower (300 px) and compact trends (Figma 113:351 G). */
-aside:has(nav[aria-label="Footer"]) { width: 324px !important; min-width: 0 !important; flex: none !important; }
-aside:has(nav[aria-label="Footer"]) > div > div { width: 300px !important; max-width: 300px !important; padding-left: 0 !important; padding-right: 0 !important; margin-left: 24px; }
-aside:has(nav[aria-label="Footer"]) > div > div > * { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }
+aside:has(nav) { width: 324px !important; min-width: 0 !important; flex: none !important; }
+aside:has(nav) > div > div { width: 300px !important; max-width: 300px !important; padding-left: 0 !important; padding-right: 0 !important; margin-left: 24px; }
+aside:has(nav) > div > div > * { width: 100% !important; margin-left: 0 !important; margin-right: 0 !important; }
 aside section[data-ocw-x="keep"] { border-radius: 18px !important; }
 aside section[data-ocw-x="keep"] :is(h1, h2, [role="heading"]) { font-size: 11px !important; line-height: 14px !important; letter-spacing: 0.08em; text-transform: uppercase; color: #71767b !important; font-weight: 600 !important; }
 aside section[data-ocw-x="keep"] > div:first-child { min-height: 0 !important; padding-top: 12px !important; padding-bottom: 4px !important; }

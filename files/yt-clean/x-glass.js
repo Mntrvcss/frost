@@ -1,7 +1,7 @@
 // X skin helper: classifies right-column cards so x-glass.css can keep the trends card and hide the rest.
 // The dock itself is matched in pure CSS (:has), so it needs no JS and cannot flash.
 (() => {
-  const KEEP = /^(What.s happening|Trending now|Trends for you)/i;
+  const KEEP = /^(What.s happening|Trending now|Trends for you|Qu[eé] est[aá] pasando|Tendencias)/i;
   function tag() {
     for (const s of document.querySelectorAll('aside section:not([data-ocw-x])')) {
       if (s.parentElement.closest('section')) continue; // top-level cards only
