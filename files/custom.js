@@ -24,7 +24,7 @@
 (() => { try { return (() => {
   if (window.__ocwCleanup) window.__ocwCleanup();
   // Remove leftovers from a run that failed before it could register its cleanup.
-  document.querySelectorAll('.ocw-dots, .ocw-sep, .ocw-winctl, .ocw-hot-zone, .ocw-switcher, .ocw-start, .ocw-title, .ocw-load, .ocw-dl, .ocw-more, .ocw-shield, .ocw-pop, .ocw-split-head, .ocw-sp-pick, .ocw-qs, .ocw-qw, .ocw-qw-catch, .ocw-ed-dd, .ocw-ed-ic, .ocw-ed-right, .ocw-num, .ocw-us-toast, .ocw-us-strip, .ocw-us-dim, .ocw-us-edwrap').forEach(e => e.remove());
+  document.querySelectorAll('.ocw-dots, .ocw-sep, .ocw-winctl, .ocw-hot-zone, .ocw-switcher, .ocw-start, .ocw-title, .ocw-load, .ocw-dl, .ocw-dl-bubble, .ocw-more, .ocw-shield, .ocw-pop, .ocw-split-head, .ocw-split-edge, .ocw-split-pill, .ocw-split-rot, .ocw-sp-pick, .ocw-qs, .ocw-qw, .ocw-qw-catch, .ocw-ed-dd, .ocw-ed-ic, .ocw-ed-right, .ocw-num, .ocw-us-toast, .ocw-us-strip, .ocw-us-dim, .ocw-us-edwrap').forEach(e => e.remove());
   const disposers = [];
   // Vivaldi's own internal views (its UI document, panels) stay out of tab lists; real extension
   // pages such as Frost Helper's options are ordinary tabs and need a name and a close button.
@@ -103,7 +103,7 @@
     // Private windows get a root class (CSS and the Start Page mark read it).
     if (w?.incognito || chrome.extension?.inIncognitoContext) { document.documentElement.classList.add('ocw-private'); window.__ocwSyncHomeMark?.(); }
     onBounds(w); restoreRailGroups(w); render();
-    if (libraryAllowed && w.type === 'normal') { initAltMenu().catch(() => {}); initSaveFolder().catch(() => {}); initSearchDefault().catch(() => {}); initPreload().catch(() => {}); initBlocker().catch(() => {}); initTrackerList().catch(() => {}); initWebRtc().catch(() => {}); }
+    if (libraryAllowed && w.type === 'normal') { initAltMenu().catch(() => {}); initSaveFolder().catch(() => {}); initSearchDefault().catch(() => {}); initPreload().catch(() => {}); initTips().catch(() => {}); initBlocker().catch(() => {}); initTrackerList().catch(() => {}); initWebRtc().catch(() => {}); }
   });
 
   // Vivaldi's built-in blocker: global level "ad_blocking_2" = Block Trackers and Ads (ad_blocking_1 = trackers only).
@@ -161,6 +161,19 @@
       await nativeCall(chrome.storage.local, 'set', { [marker]: true });
       if (cur.value === 'default' || cur.value === '') await prefs.set({ path, value: 'default_public_interface_only' });
     });
+  }
+
+  // Vivaldi's start page "tips" (Set up Sync, mail, calendar). They are read once at startup, so marking
+  // them seen here keeps them from ever showing (the sync one only fires from the second active day).
+  async function initTips() {
+    const path = 'vivaldi.context_dialogs.seen';
+    const ids = ['EnableSyncContextDialog', 'EnableMailContextDialog', 'EnableCalendarContextDialog'];
+    const prefs = window.vivaldi?.prefs;
+    if (!prefs?.get || !prefs.set) return;
+    const cur = await prefs.get(path);
+    const seen = cur?.value && typeof cur.value === 'object' ? cur.value : {};
+    if (appearanceDisposed || ids.every(id => seen[id] === true)) return;
+    await prefs.set({ path, value: { ...seen, ...Object.fromEntries(ids.map(id => [id, true])) } });
   }
 
   // Chromium "Preload pages": 0 = Extended, 1 = Standard, 2 = Disabled (Vivaldi's own toggle writes 0 / 2).
@@ -269,10 +282,10 @@
   function mount() {
     const bar = document.querySelector('#browser .mainbar .toolbar-mainbar');
     if (!bar) return;
-    // Tail of the bar, in order: tabs, downloads (only while active), menu.
+    // Tail of the bar, in order: new tab, downloads ring (only while active, so it sits right before the AI/tools cluster), tabs and tools, menu.
     if (!rail.isConnected) bar.closest('#browser').append(rail, railEdge);
     if (!topLayout() && bar.firstElementChild !== railToggle) bar.prepend(railToggle);
-    const tail = [topLayout() ? plusTab : closeTabBtn, dots, library, sep, ...(dlShown ? [dlBtn] : []), ...(shieldShown ? [shieldBtn] : []), moreBtn];
+    const tail = [topLayout() ? plusTab : closeTabBtn, ...(dlShown ? [dlBtn] : []), dots, library, sep, ...(shieldShown ? [shieldBtn] : []), moreBtn];
     if (!topLayout() && plusTab.isConnected) plusTab.remove();
     if (!dlShown && dlBtn.parentElement) dlBtn.remove();
     if (!shieldShown && shieldBtn.parentElement) shieldBtn.remove();
@@ -484,8 +497,8 @@
       if (active) renderTitle(active);
       window.__ocwSndSync?.(tabs);
       const actions = (topLayout()
-        ? [window.__ocwAiBtn, topTabs, window.__ocwArchBtn, window.__ocwSndBtn]
-        : [window.__ocwArchBtn, window.__ocwSndBtn, window.__ocwAiBtn]).filter(Boolean);
+        ? [window.__ocwAiBtn, topTabs, window.__ocwExtPinsEl, window.__ocwArchBtn, window.__ocwExtEl, window.__ocwSndBtn]
+        : [window.__ocwArchBtn, window.__ocwSndBtn, window.__ocwAiBtn, window.__ocwExtPinsEl, window.__ocwExtEl]).filter(Boolean);
       if (topLayout()) syncTopTabs(pages);
       else topTabs.replaceChildren();
       if (dots.childElementCount !== actions.length || actions.some((el, i) => dots.children[i] !== el))
@@ -623,13 +636,36 @@
     // Frost's own labels and icons do not replace the native bar or internal pages.
     if (records.every(r =>
       rail.contains(r.target) || dots.contains(r.target) || title.contains(r.target) ||
-      (r.target.nodeType === 1 && r.target.closest('.ocw-qs, .ocw-ed-dd, .ocw-switcher, .ocw-qw, .ocw-pop, .ocw-manager, .ocw-us-stack, .ocw-snd-panel, .ocw-arch-panel, .ocw-notes, .ocw-start, .ocw-ds-ghost')))) return;
+      (r.target.nodeType === 1 && r.target.closest('.ocw-qs, .ocw-ed-dd, .ocw-switcher, .ocw-qw, .ocw-pop, .ocw-dl-bubble, .ocw-manager, .ocw-us-stack, .ocw-snd-panel, .ocw-arch-panel, .ocw-notes, .ocw-start, .ocw-ds-ghost')))) return;
     uiRaf = requestAnimationFrame(uiFlush);
   });
   uiMo.observe(document.body, { childList: true, subtree: true });
   disposers.push(() => { uiMo.disconnect(); cancelAnimationFrame(uiRaf); uiRaf = 0; uiWatchers.length = 0; });
   // Vivaldi re-renders its toolbar; keep the dots attached.
   uiWatch(mount);
+
+  // Mirror #browser's fullscreen / maximized classes onto <html> as ocw-fs / ocw-max. CSS keys off these
+  // instead of root-anchored :has(#browser.fullscreen), which made every style recalc re-check the whole tree.
+  {
+    const root = document.documentElement;
+    let watched = null;
+    const syncWinState = () => {
+      root.classList.toggle('ocw-fs', !!watched && watched.classList.contains('fullscreen'));
+      root.classList.toggle('ocw-max', !!watched && watched.classList.contains('maximized'));
+    };
+    const winMo = new MutationObserver(syncWinState);
+    const attachWinState = () => {
+      const b = document.getElementById('browser');
+      if (b === watched) return;
+      winMo.disconnect();
+      watched = b;
+      if (b) winMo.observe(b, { attributes: true, attributeFilter: ['class'] });
+      syncWinState();
+    };
+    attachWinState();
+    uiWatch(attachWinState);
+    disposers.push(() => { winMo.disconnect(); watched = null; root.classList.remove('ocw-fs', 'ocw-max'); });
+  }
 
   // ---- Auto-hide ----------------------------------------------------------
   // Hidden after a moment of inactivity; shown when the pointer nears the bottom edge.
@@ -1084,7 +1120,7 @@
     const SEL = '.ocw-keys, .ocw-xp, .ocw-qs, .ocw-qw, .ocw-switcher, .ocw-ws-picker, .ocw-snd-panel, .ocw-arch-panel, .ocw-notes, .ocw-us-edwrap, .ocw-num, .ocw-ed-dd, .ocw-pop';
     const reduce = window.matchMedia('(prefers-reduced-motion: reduce)');
     const mo = new MutationObserver(list => {
-      if (reduce.matches) return;
+      if (reduce.matches || gaming) return;
       for (const m of list) {
         const el = m.target;
         if (m.oldValue !== null || !el.hidden || !el.isConnected || el.classList.contains('ocw-ds-ghost') || !el.matches(SEL)) continue;
@@ -1129,7 +1165,7 @@
   }
   function placePop() {
     if (!popAnchor) return;
-    const top = ['open-tabs','host-tabs','menu'].includes(popOwner) ? 40 : popOwner === 'shelf' || popOwner === 'bookmark' ? 72 : 46;
+    const top = ['open-tabs','host-tabs','menu','ext'].includes(popOwner) ? 40 : popOwner === 'shelf' || popOwner === 'bookmark' ? 72 : 46;
     const w = pop.offsetWidth;
     const r = popAnchor.getBoundingClientRect();
     if (usesRail() && popAnchor.classList.contains('ocw-site')) {
@@ -1379,7 +1415,10 @@
   let tabOverflow = 0; // tabs not shown as favicons in the top bar
   tabCount.setAttribute('aria-hidden', 'true');
   const chevron = h('span', 'ocw-a-chevron', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 6 4 4 4-4"/></svg>');
-  railToggle.append(tabCount, chevron);
+  // Hidden tabs' own favicons, overlapped (up to 3), keyed by tab id.
+  const tabStack = h('span', 'ocw-a-stack');
+  tabStack.setAttribute('aria-hidden', 'true');
+  railToggle.append(tabStack, tabCount, chevron);
   const plusTab = barButton('ocw-a-plus', 'New tab', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 3.5v9M3.5 8h9"/></svg>');
   plusTab.removeAttribute('aria-haspopup');
   plusTab.onclick = () => newTab();
@@ -1611,9 +1650,8 @@
     }
     const live = new Set();
     const old = new Map([...topTabs.children].map(slot => [slot.dataset.id, slot]));
-    const activeHost = current && hostKey(current);
+    // The current tab is shown on its own, so a stack groups and counts only the other tabs of that site.
     for (const [key, members] of groups) {
-      if (activeHost === key) members.unshift(current);
       if (members.length === 1) { singles.push(members[0]); continue; }
       if (!capacity || live.size) continue;
       const stack = old.get(key) || makeHostStack();
@@ -1654,8 +1692,26 @@
     const shownHere = new Set(current ? [current.id] : []);
     for (const t of strip) shownHere.add(t.id);
     for (const s of live) for (const id of s.members || []) shownHere.add(id);
-    tabOverflow = Math.max(0, pages.length - shownHere.size);
-    const count = tabOverflow ? '+' + (tabOverflow > 99 ? '99+' : tabOverflow) : '';
+    // Hidden tabs, most recently used first; the first three lend their favicons to the pill.
+    const hidden = pages.filter(t => !shownHere.has(t.id)).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+    tabOverflow = hidden.length;
+    const oldIcons = new Map([...tabStack.children].map(w => [w.dataset.id, w]));
+    hidden.slice(0, 3).forEach((t, i) => {
+      const url = t.pendingUrl || t.url || '';
+      let w = oldIcons.get(String(t.id));
+      if (!w) {
+        w = h('span', 'ocw-a-ic');
+        w.dataset.id = t.id;
+        w.append(h('span', 'ocw-rail-icon'));
+      }
+      oldIcons.delete(String(t.id));
+      syncTabIcon(w.firstChild, t, url, previewText(t, url).fullName || 'Tab');
+      if (w !== tabStack.children[i]) tabStack.insertBefore(w, tabStack.children[i] || null);
+    });
+    for (const w of oldIcons.values()) w.remove();
+    railToggle.classList.toggle('ocw-has-more', tabOverflow > 0);
+    const extra = tabOverflow - 3;
+    const count = extra > 0 ? '+' + (extra > 99 ? '99+' : extra) : '';
     if (tabCount.textContent !== count) tabCount.textContent = count;
     syncRailToggle();
     if (popOwner === 'open-tabs') syncOpenTabs();
@@ -2761,6 +2817,9 @@
     if (topLayout()) return topTabVisible(t);
     return !!railRows.querySelector('.ocw-rail-row[data-id="' + t.id + '"]');
   }
+  // 'column' stacks the pair (index 0 on top); any other layout is side by side (index 0 on the left).
+  const isStacked = tg => tg?.layout === 'column';
+  const flipLayout = tg => isStacked(tg) ? 'row' : 'column';
   const tileKey = value => JSON.stringify(value, Object.keys(value || {}).sort());
   function sameSplitTab(t, old) {
     return t && old && t.id === old.id && t.active === old.active && t.url === old.url &&
@@ -2783,19 +2842,28 @@
           (source && (!sameSplitTab(fresh(source), source) || !splitCandidate(fresh(source))))) return false;
       let changes;
       if (!previous) {
-        if (!source || !['left', 'right'].includes(side)) return false;
+        if (!source || !['left', 'right', 'top', 'bottom'].includes(side)) return false;
         const id = crypto.randomUUID();
-        changes = (side === 'left' ? [source, active] : [active, source]).map((tab, index) =>
-          [tab, { layout: 'row', type: 'selection', id, index }]);
+        // Index 0 is the left (row) or top (column) tile.
+        const layout = side === 'top' || side === 'bottom' ? 'column' : 'row';
+        changes = (side === 'left' || side === 'top' ? [source, active] : [active, source]).map((tab, index) =>
+          [tab, { layout, type: 'selection', id, index }]);
       } else {
         const members = groupOf(tabs, previous);
         if (members.length !== 2 || !members.every((t, i) => sameSplitTab(t, pair[i]))) return false;
         if (side === 'exit') changes = members.map(t => [t, null]);
+        else if (side === 'rotate') {
+          // Vivaldi caches the mosaic per tiling id and only rebuilds it on a size change, so (like its own
+          // re-layout) a flip needs a fresh id. Indexes stay, so the same tab keeps the first slot.
+          const id = crypto.randomUUID(), layout = flipLayout(previous);
+          changes = members.map(t => [t, { ...tilingOf(t), id, layout }]);
+        }
         else if (side === 'swap') changes = members.map((t, i) => [t, { ...tilingOf(t), index: tilingOf(members[1-i]).index }]);
         else if (source && side === 'replace') changes = [[source, tilingOf(half)], [half, null]];
         else return false;
       }
       const write = (t, tiling) => nativeCall(chrome.tabs, 'update', t.id, { vivExtData: JSON.stringify({ tiling }) });
+      if (side === 'exit') await maskSplitExit(active.id);
       const results = await Promise.allSettled(changes.map(([t, value]) => write(t, value)));
       const after = await queryTabs();
       const ours = ([old, value]) => {
@@ -2804,6 +2872,7 @@
           tileKey(tilingOf(t)) === tileKey(value);
       };
       if (results.some(r => r.status === 'rejected') || !changes.every(ours)) {
+        stopSplitMask(true);
         await Promise.allSettled(changes.filter(ours).map(([t]) => write(t, tilingOf(t))));
         return false;
       }
@@ -2813,7 +2882,7 @@
         await nativeCall(chrome.tabs, 'update', source.id, { active: true });
       }
       return true;
-    } catch { return false; }
+    } catch { stopSplitMask(true); return false; }
     finally { railSplitPending = false; render(); }
   }
   async function requestPair(active, source, side, half) {
@@ -2841,9 +2910,11 @@
     if (t && tilingOf(t)) {
       const sides = groupOf([...tabsById.values()], tilingOf(t));
       if (sides.length === 2) {
-        railItem('Replace left tab', '', () => splitChoice(sides[0]), AI.split);
-        railItem('Replace right tab', '', () => splitChoice(sides[1]), AI.split);
+        const names = isStacked(tilingOf(t)) ? ['top', 'bottom'] : ['left', 'right'];
+        railItem('Replace ' + names[0] + ' tab', '', () => splitChoice(sides[0]), AI.split);
+        railItem('Replace ' + names[1] + ' tab', '', () => splitChoice(sides[1]), AI.split);
         railItem('Swap sides', '', () => requestPair(t, null, 'swap', t), AI.split);
+        railItem(isStacked(tilingOf(t)) ? 'Show side by side' : 'Stack top and bottom', '', () => requestPair(t, null, 'rotate', t), AI.split);
       }
       railItem('Exit split view', 'Ctrl Shift X', () => requestPair(t, null, 'exit', t), AI.split);
     }
@@ -2853,7 +2924,8 @@
   let splitDrag = null;
   const shield = h('div', 'ocw-split-shield');
   // Both drop halves are visible from the start of the drag; the one under the cursor is "hot".
-  const halves = ['left', 'right'].map(side => {
+  // A new split offers four edge zones; replacing a half offers the two that match the current layout.
+  const halves = ['left', 'right', 'top', 'bottom'].map(side => {
     const el = h('div', 'ocw-split-half');
     el.dataset.side = side;
     return el;
@@ -2873,7 +2945,8 @@
     shield.remove();
     ghost.remove();
     ghost.replaceChildren();
-    for (const el of halves) { delete el.dataset.hot; el.removeAttribute('style'); el.replaceChildren(); }
+    shield.removeAttribute('data-tiled');
+    for (const el of halves) { delete el.dataset.hot; el.hidden = false; el.removeAttribute('style'); el.replaceChildren(); }
     if (target.hasPointerCapture(pointer)) target.releasePointerCapture(pointer);
     scheduleRailDismiss();
   }
@@ -2926,10 +2999,10 @@
           const views = tile ? [...document.querySelectorAll(SPLIT_VIEW)] : [];
           const page = document.querySelector('#webpage-stack .webpageview.active.visible:not(.internal,.tiled)');
           const targets = views.map(v => ({ tab: pair.find(t => t.id === Number(v.dataset.id)), rect: v.getBoundingClientRect() }))
-            .filter(v => v.tab).sort((a, b) => a.rect.left - b.rect.left);
+            .filter(v => v.tab).sort((a, b) => pair.indexOf(a.tab) - pair.indexOf(b.tab));
           if (tile ? pair.length === 2 && targets.length === 2 && targets[0].tab !== targets[1].tab : page && Number(page.dataset.id) === active.id) {
             const r = tile ? {
-              left: targets[0].rect.left, right: targets[1].rect.right,
+              left: Math.min(...targets.map(v => v.rect.left)), right: Math.max(...targets.map(v => v.rect.right)),
               top: Math.min(...targets.map(v => v.rect.top)),
               bottom: Math.max(...targets.map(v => v.rect.bottom)),
             } : page.getBoundingClientRect();
@@ -2937,23 +3010,26 @@
             const height = r.bottom - r.top;
             if (r.right - left >= 240 && height >= 100) {
               Object.assign(shield.style, { left: left + 'px', top: r.top + 'px', width: (r.right - left) + 'px', height: height + 'px' });
-              const w = r.right - left;
-              halves.forEach((el, i) => {
-                const side = i ? 'right' : 'left';
+              // Replacing: the two zones follow the tiles. A new split: four edge zones laid out by CSS.
+              const names = isStacked(tile) ? ['top', 'bottom'] : ['left', 'right'];
+              if (tile) shield.setAttribute('data-tiled', '');
+              halves.forEach(el => {
+                const side = el.dataset.side, i = names.indexOf(side);
+                el.hidden = !!tile && i < 0;
+                if (el.hidden) return;
                 el.innerHTML = '<span>' + AI.split + '<b></b></span>';
                 el.querySelector('b').textContent = (tile ? 'Replace ' : 'Split ') + side;
                 if (tile) {
                   const rect = targets[i].rect, l = Math.max(rect.left, left);
-                  el.style.left = l - left + 8 + 'px';
-                  el.style.width = Math.max(0, rect.right - l - 16) + 'px';
-                } else {
-                  el.style.left = i ? 'calc(50% + 4px)' : '8px';
-                  el.style.width = 'calc(50% - 12px)';
+                  Object.assign(el.style, {
+                    left: l - left + 8 + 'px', top: rect.top - r.top + 8 + 'px', bottom: 'auto',
+                    width: Math.max(0, rect.right - l - 16) + 'px', height: Math.max(0, rect.height - 16) + 'px',
+                  });
                 }
               });
               document.body.append(shield);
-              state.bounds = { left, right: r.right };
-              if (tile) state.targets = targets;
+              state.bounds = { left, right: r.right, top: r.top, bottom: r.bottom };
+              if (tile) { state.targets = targets; state.names = names; }
             }
           }
         }
@@ -2969,10 +3045,13 @@
       let side, half;
       if (hit === shield && state.targets) {
         const i = state.targets.findIndex(({ rect }) => x >= rect.left && x < rect.right && y >= rect.top && y < rect.bottom);
-        if (i >= 0) { half = state.targets[i].tab; side = i ? 'right' : 'left'; }
+        if (i >= 0) { half = state.targets[i].tab; side = state.names[i]; }
       } else if (hit === shield && state.bounds && !tile) {
-        // No dead zone: the pointer is always over one of the two halves.
-        side = x < (state.bounds.left + state.bounds.right) / 2 ? 'left' : 'right';
+        // No dead zone: the nearest edge wins. Distances are relative to the area's size, so the
+        // four zones are the triangles cut by its diagonals and a wide page does not favor top/bottom.
+        const b = state.bounds, w = b.right - b.left, ht = b.bottom - b.top;
+        const d = { left: (x - b.left) / w, right: (b.right - x) / w, top: (y - b.top) / ht, bottom: (b.bottom - y) / ht };
+        side = Object.keys(d).reduce((a, k) => d[k] < d[a] ? k : a, 'left');
       }
       for (const el of halves) {
         if (side && el.dataset.side === side) el.dataset.hot = ''; else delete el.dataset.hot;
@@ -3090,8 +3169,94 @@
   // Peek never changes --ocw-rail-w. The edge is inert unless folded.
   const compactRail = matchMedia('(max-width: 680px)');
   let railTimer, preferFolded = false;
+  // A · Push: the Tabs panel slides in while the page slides right by the panel
+  // width. data-ocw-push on <html> walks from(panel off-screen) > in(both
+  // transform-animate) > on(page margin committed, transform dropped) and back
+  // via hold(margin turned into the same transform) > out. The webview is only
+  // resized at the "on"/"hold" swaps, never per frame.
+  const PUSH_MS = 220;
+  const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
+  let pushCancel = null;
+  let pushByHover = false; // opened from the left edge: closes again when the pointer leaves
+  // Pages (webviews) swallow pointer events, so the host never learns the pointer left the panel. While a
+  // hover-opened panel is up, a transparent shield covers the page: entering it closes the panel, a press
+  // on it closes at once.
+  const pushShield = h('div', 'ocw-push-shield');
+  pushShield.setAttribute('aria-hidden', 'true');
+  let shieldTimer = 0;
+  function setHoverPush(on) {
+    pushByHover = on;
+    clearTimeout(shieldTimer);
+    if (!on) { pushShield.remove(); return; }
+    const wc = document.getElementById('webview-container');
+    const browser = document.getElementById('browser');
+    if (!wc || !browser) return;
+    const r = wc.getBoundingClientRect();
+    pushShield.style.top = r.top + 'px';
+    browser.append(pushShield);
+  }
+  pushShield.onmouseenter = () => { clearTimeout(shieldTimer); shieldTimer = setTimeout(() => { if (pushByHover) dismissRail(); }, 250); };
+  pushShield.onmouseleave = () => clearTimeout(shieldTimer);
+  pushShield.onpointerdown = e => { e.preventDefault(); if (pushByHover) dismissRail(); };
+  disposers.push(() => { clearTimeout(shieldTimer); pushShield.remove(); });
+  function pushState() { return layoutRoot.dataset.ocwPush || ''; }
+  function pushOpen() { const s = pushState(); return !!s && s !== 'out'; }
+  const pushInert = () => rootCls.contains('ocw-wfs') || rootCls.contains('ocw-fs') || !!document.querySelector('#browser.fullscreen');
+  function pushSet(value) {
+    if (value) layoutRoot.dataset.ocwPush = value; else delete layoutRoot.dataset.ocwPush;
+    syncRailToggle();
+  }
+  // Runs fn once the page transform finishes (timer is the fallback).
+  function pushAfter(fn) {
+    pushCancel?.();
+    const el = document.getElementById('webview-container');
+    let t = 0;
+    const off = () => { clearTimeout(t); el?.removeEventListener('transitionend', onEnd); pushCancel = null; };
+    const done = () => { off(); fn(); };
+    const onEnd = e => { if (e.target === el && e.propertyName === 'transform') done(); };
+    el?.addEventListener('transitionend', onEnd);
+    // Gaming mode removes the transition, so there is no transitionend to wait for.
+    t = setTimeout(done, gaming ? 0 : PUSH_MS + 80);
+    pushCancel = off;
+  }
+  // Top bar (always folded) and a folded sidebar both push; an open sidebar already sits beside the page.
+  const pushLayout = () => usesRail() && rootCls.contains('ocw-rail-folded');
+  function openPush() {
+    if (!pushLayout() || pushInert()) return;
+    const was = pushState();
+    if (was && was !== 'out') return;
+    const hovering = peeking() && !was; // the panel is already on screen; only the page moves
+    peekRail();
+    if (reducedMotion.matches || gaming || pushInert()) { pushCancel?.(); pushSet('on'); return; }
+    if (!was && !hovering) { pushSet('from'); void rail.offsetWidth; }
+    pushSet('in');
+    // A hover-opened panel keeps the page translated (no resize, so the page never reflows); only a pinned one narrows it.
+    pushAfter(() => { if (pushState() === 'in' && !pushByHover) pushSet('on'); });
+  }
+  // Returns true when an animated close is running (or already was).
+  function closePush() {
+    const s = pushState();
+    if (!s) return false;
+    if (s === 'out') return true;
+    if (reducedMotion.matches || gaming || s === 'from' || pushInert()) return false;
+    if (s === 'on') { pushSet('hold'); void rail.offsetWidth; }
+    pushSet('out');
+    pushAfter(hideRailNow);
+    return true;
+  }
+  function toggleTabsPanel() {
+    if (!topLayout() || splitDrag || appearanceDisposed || editDialog || document.querySelector('dialog[open]')) return;
+    closePop();
+    if (pushOpen()) {
+      if (pushByHover) { setHoverPush(false); if (pushState() === 'in') { pushCancel?.(); pushSet('on'); } return; } // the button pins a hover-opened panel
+      dismissRail(); railToggle.focus({ preventScroll: true }); return;
+    }
+    setHoverPush(false);
+    openPush();
+    panelEntry().focus({ preventScroll: true });
+  }
   function syncRailToggle() {
-    const open = topLayout() ? popOwner === 'open-tabs' : peeking() || !rootCls.contains('ocw-rail-folded');
+    const open = topLayout() ? pushOpen() : peeking() || !rootCls.contains('ocw-rail-folded');
     railToggle.setAttribute('aria-expanded', String(open));
     railToggle.title = topLayout() ? (open ? 'Hide tabs' : 'Show tabs') : peeking() && !compactRail.matches ? 'Pin sidebar' : open ? 'Hide sidebar' : 'Show sidebar';
     railToggle.setAttribute('aria-label', topLayout()
@@ -3112,7 +3277,15 @@
   disposers.push(() => compactRail.removeEventListener('change', syncRailMode));
   const peeking = () => rootCls.contains('ocw-rail-peeking');
   function dismissRail() {
+    if (closePush()) return;
+    hideRailNow();
+  }
+  function hideRailNow() {
     clearTimeout(railTimer);
+    pushCancel?.();
+    if (pushState()) pushSet(null);
+    setHoverPush(false);
+    rootCls.remove('ocw-rail-slide');
     rootCls.remove('ocw-rail-peeking');
     if (topLayout() && !splitDrag && !railRows.querySelector('input')) {
       railRows.replaceChildren();
@@ -3124,9 +3297,10 @@
   }
   function scheduleRailDismiss() {
     clearTimeout(railTimer);
-    if (!peeking()) return;
+    const held = () => pushState() && !pushByHover;
+    if (!peeking() || held()) return;
     railTimer = setTimeout(() => {
-      if (splitDrag || rail.matches(':hover,:focus-within') || railEdge.matches(':hover') || rail.contains(popAnchor) ||
+      if (splitDrag || held() || rail.matches(':hover,:focus-within') || railEdge.matches(':hover') || rail.contains(popAnchor) ||
           document.querySelector('.ocw-ws-picker:not([hidden]),.ocw-arch-panel:not([hidden])')) return;
       dismissRail();
     }, 400);
@@ -3149,7 +3323,9 @@
     }
     syncRailToggle();
   }
-  railEdge.onmouseenter = peekRail;
+  railEdge.onmouseenter = () => {
+    if (pushLayout() && !pushState() && !peeking()) { setHoverPush(true); openPush(); } else peekRail();
+  };
   railEdge.onmouseleave = rail.onmouseleave = rail.onfocusout = scheduleRailDismiss;
   rail.onmouseenter = () => clearTimeout(railTimer);
   railToggle.setAttribute('aria-expanded', 'true');
@@ -3200,7 +3376,7 @@
   pop.addEventListener('mouseleave', leaveTabs);
   disposers.push(() => clearTimeout(dropTimer));
   railToggle.addEventListener('click', () => {
-    if (topLayout()) return openTabs();
+    if (topLayout()) return toggleTabsPanel();
     closePop();
     if (compactRail.matches) {
       if (peeking()) dismissRail();
@@ -3208,7 +3384,29 @@
       return;
     }
     preferFolded = !rootCls.contains('ocw-rail-folded');
+    if (reducedMotion.matches || pushInert()) { syncRailMode(); return; }
+    // Animate with the push states: unfolding slides the panel in and the page aside, then commits the open
+    // sidebar; folding starts from the open look and slides both back.
+    if (!preferFolded) {
+      // ocw-rail-slide: full-height panel and a sliding top bar, so the end state matches the open sidebar.
+      const commit = () => { pushCancel?.(); setHoverPush(false); pushSet(null); syncRailMode(); rootCls.remove('ocw-rail-slide'); };
+      const s = pushState();
+      if (s === 'in' || s === 'on') return commit();
+      setHoverPush(false);
+      peekRail();
+      rootCls.add('ocw-rail-slide');
+      if (!s) { pushSet('from'); void rail.offsetWidth; }
+      pushSet('in');
+      pushAfter(commit);
+      return;
+    }
+    rootCls.add('ocw-rail-slide');
     syncRailMode();
+    peekRail();
+    pushSet('hold');
+    void rail.offsetWidth;
+    pushSet('out');
+    pushAfter(hideRailNow);
   });
   function railKeys(e) {
     if (!['F6', 'F10', 'Escape'].includes(e.key) || e.defaultPrevented || e.isComposing || e.repeat) return;
@@ -3220,7 +3418,13 @@
     if (e.key === 'Escape' && peeking() && !popOwner && !e.target.closest?.('.ocw-rail-edit')) {
       dismissRail();
       railToggle.focus();
-    } else if (e.key === 'F6' && topLayout() && (!popOwner || popOwner === 'open-tabs' || popOwner === 'host-tabs')) openTabs();
+    } else if (e.key === 'F6' && topLayout() && (!popOwner || popOwner === 'open-tabs' || popOwner === 'host-tabs')) toggleTabsPanel();
+    else if (e.key === 'F6' && !popOwner && pushLayout() && !compactRail.matches) {
+      // Folded sidebar: F6 pushes the page like the top bar layout; F6 again closes and returns to the page.
+      if (pushByHover) { setHoverPush(false); if (pushState() === 'in') { pushCancel?.(); pushSet('on'); } }
+      else if (pushOpen()) { dismissRail(); document.querySelector('#webview-container .active webview')?.focus(); }
+      else { setHoverPush(false); openPush(); panelEntry().focus(); }
+    }
     else if (e.key === 'F6' && !popOwner) {
       if (rail.contains(document.activeElement)) {
         document.querySelector('#webview-container .active webview')?.focus();
@@ -3235,6 +3439,8 @@
     document.removeEventListener('keydown', railKeys, true);
     clearTimeout(railTimer);
     clearTimeout(undoTimer);
+    pushCancel?.();
+    delete layoutRoot.dataset.ocwPush;
     rootCls.remove('ocw-rail-peeking');
   });
 
@@ -3842,6 +4048,14 @@
       if (!appearanceDisposed && cur?.value !== want) prefs.set({ path, value: want });
     }).catch(() => {});
   };
+  // Frost shows its own "download complete" bubble, so turn off Vivaldi's native Windows toast (it cannot be styled).
+  (() => {
+    const prefs = window.vivaldi?.prefs, path = 'vivaldi.downloads.notify_on_complete';
+    if (!prefs?.get || !prefs.set) return;
+    Promise.resolve(prefs.get(path)).then(cur => {
+      if (!appearanceDisposed && cur?.value !== false) prefs.set({ path, value: false });
+    }).catch(() => {});
+  })();
   let initializedLayout = false;
   function applyAppearance(value) {
     if (appearanceDisposed) return;
@@ -3951,8 +4165,8 @@
 
   // ---- Downloads ----
   const dlBtn = barButton('ocw-dl', 'Downloads',
-    '<svg viewBox="0 0 28 28" aria-hidden="true"><circle class="ocw-ring-t" cx="14" cy="14" r="10.5"/>' +
-    '<circle class="ocw-ring-a" cx="14" cy="14" r="10.5" pathLength="100" stroke-dasharray="0 100"/>' +
+    '<svg viewBox="0 0 28 28" aria-hidden="true"><circle class="ocw-ring-t" cx="14" cy="14" r="9.1"/>' +
+    '<circle class="ocw-ring-a" cx="14" cy="14" r="9.1" pathLength="100" stroke-dasharray="0 100"/>' +
     '<path class="ocw-dl-arrow" d="M14 9.5v7M11 13.8l3 3 3-3"/><path class="ocw-dl-check" d="M10.3 14.3l2.5 2.5 4.9-5.2"/></svg>');
   dlBtn.dataset.state = 'idle';
   let dlShown = false;
@@ -4039,7 +4253,7 @@
       items = items || [];
       dlActive = items.length;
       syncLibraryDownloads?.(items);
-      const done = Date.now() < dlDone;
+      const done = Date.now() < dlDone || dlBubbleOpen;
       const show = dlActive > 0 || done || popOwner === 'dl';
       dlBtn.dataset.state = dlActive ? 'active' : done ? 'done' : 'idle';
       const known = items.filter(i => i.totalBytes > 0);
@@ -4053,14 +4267,153 @@
         mount();
         render();
       }
+      if (dlBubbleOpen) placeBubble();
       if (popOwner === 'dl') drawDl();
       dlPollSync();
     });
   }
   dlBtn.addEventListener('click', () => {
+    if (dlBubbleOpen) { closeBubble(); return; }
     if (popOwner === 'dl') { closePop(); return; }
     openPop('dl', dlBtn, 300, () => {});
     drawDl();
+  });
+  // ---- Download-complete bubble: drops from the ring, replaces the native toast ----
+  // Interrupted or cancelled downloads never reach it (only state "complete" does).
+  const BUBBLE_MS = 6000;
+  let dlBubbleOpen = false;
+  let bubbleIds = [];
+  let bubbleTimer = 0;
+  let bubbleGen = 0;
+  let bubbleHold = false;
+  const bubble = h('div', 'ocw-dl-bubble');
+  bubble.hidden = true;
+  bubble.setAttribute('role', 'group');
+  bubble.setAttribute('aria-label', 'Download complete');
+  const bubbleText = h('div', 'ocw-dlb-text');
+  bubbleText.setAttribute('role', 'status');
+  bubbleText.setAttribute('aria-live', 'polite');
+  bubbleText.setAttribute('aria-atomic', 'true');
+  const bubbleName = h('span', 'ocw-dlb-name');
+  const bubbleDesc = h('span', 'ocw-dlb-desc');
+  bubbleText.append(bubbleName, bubbleDesc);
+  const bubbleBtn = (cls, label) => { const b = h('button', cls); b.type = 'button'; b.textContent = label; return b; };
+  const bubbleOpenBtn = bubbleBtn('ocw-dlb-open', 'Open');
+  const bubbleShowBtn = bubbleBtn('ocw-dlb-show', 'Show in folder');
+  const bubbleMore = bubbleBtn('ocw-dlb-more', '');
+  const bubbleActs = h('div', 'ocw-dlb-acts');
+  bubbleActs.append(bubbleOpenBtn, bubbleShowBtn, bubbleMore);
+  bubble.append(bubbleText, bubbleActs);
+  document.body.appendChild(bubble);
+  // Only the document's own focus is unreliable here: a click in the page (a guest view) blurs the UI
+  // document while the window stays focused, so ask the window itself and use hasFocus() as a fallback.
+  const winFocused = () => new Promise(res => {
+    try { chrome.windows.getCurrent(w => res(chrome.runtime.lastError ? document.hasFocus() : !!w?.focused)); }
+    catch { res(document.hasFocus()); }
+  });
+  function placeBubble() {
+    if (!dlBubbleOpen) return;
+    // Wait for syncDl to mount the ring; if the ring is hidden (very narrow bar), hang from the top-right corner.
+    if (!dlBtn.isConnected) { bubble.style.visibility = 'hidden'; return; }
+    const r = dlBtn.getBoundingClientRect(), w = bubble.offsetWidth;
+    const anchored = r.width > 0;
+    const x = anchored ? r.left + r.width / 2 : innerWidth - 28;
+    const left = Math.max(8, Math.min(innerWidth - w - 8, x - w / 2));
+    bubble.style.left = left + 'px';
+    bubble.style.top = (anchored ? r.bottom + 10 : 46) + 'px';
+    bubble.style.setProperty('--ocw-arrow-x', Math.round(x - left) + 'px');
+    bubble.classList.toggle('ocw-dlb-noarrow', !anchored);
+    bubble.style.visibility = '';
+  }
+  function armBubbleTimer() {
+    clearTimeout(bubbleTimer);
+    bubbleTimer = 0;
+    const gen = ++bubbleGen;
+    if (!dlBubbleOpen || bubbleHold) return;
+    // Not focused: keep the bubble up; the 6 s start once the window regains focus.
+    winFocused().then(ok => {
+      if (!ok || gen !== bubbleGen || !dlBubbleOpen || bubbleHold) return;
+      bubbleTimer = setTimeout(() => { bubbleTimer = 0; closeBubble(); }, BUBBLE_MS);
+    });
+  }
+  function closeBubble() {
+    if (!dlBubbleOpen) return;
+    dlBubbleOpen = false;
+    bubbleIds = [];
+    bubbleHold = false;
+    bubbleGen++;
+    clearTimeout(bubbleTimer);
+    bubbleTimer = 0;
+    bubble.hidden = true;
+    dlDone = 0;
+    if (!popOwner) { rootCls.remove('ocw-pop-open'); hideSoon(); }
+    syncDl();
+  }
+  function renderBubble(it, count) {
+    const sz = it.fileSize > 0 ? fmtBytes(it.fileSize, it.fileSize) : null;
+    bubbleName.textContent = basename(it);
+    bubbleName.title = it.filename || '';
+    bubbleDesc.textContent = 'Download complete' + (sz ? ' · ' + sz[0] + ' ' + sz[1] : '');
+    bubbleMore.hidden = count < 2;
+    bubbleMore.textContent = '+' + (count - 1) + ' more';
+    bubbleOpenBtn.onclick = () => {
+      const show = () => chrome.downloads.show(it.id);
+      closeBubble();
+      try { chrome.downloads.open(it.id, () => { if (chrome.runtime.lastError) show(); }); } catch { show(); }
+    };
+    bubbleShowBtn.onclick = () => { closeBubble(); chrome.downloads.show(it.id); };
+  }
+  function bubbleAdd(id) {
+    chrome.downloads.search({ id }, items => {
+      const it = items && items[0];
+      if (!it || it.state !== 'complete') return;
+      bubbleIds = bubbleIds.filter(x => x !== id).concat(id);
+      const first = !dlBubbleOpen;
+      dlBubbleOpen = true;
+      if (first) {
+        bubble.style.visibility = 'hidden';
+        bubble.hidden = false;
+        rootCls.add('ocw-pop-open');
+        rootCls.remove('ocw-bar-hidden');
+      }
+      renderBubble(it, bubbleIds.length);
+      placeBubble();
+      armBubbleTimer();
+      syncDl();
+    });
+  }
+  bubbleMore.addEventListener('click', () => {
+    closeBubble();
+    openPop('dl', dlBtn, 300, () => {});
+    drawDl();
+  });
+  // Hover or keyboard focus inside the bubble pauses the countdown; leaving restarts the full 6 s.
+  const bubbleHoldOn = () => { bubbleHold = true; bubbleGen++; clearTimeout(bubbleTimer); bubbleTimer = 0; };
+  const bubbleHoldOff = () => {
+    if (bubble.matches(':hover') || bubble.contains(document.activeElement)) return;
+    bubbleHold = false;
+    armBubbleTimer();
+  };
+  bubble.addEventListener('mouseenter', bubbleHoldOn);
+  bubble.addEventListener('focusin', bubbleHoldOn);
+  bubble.addEventListener('mouseleave', bubbleHoldOff);
+  bubble.addEventListener('focusout', () => setTimeout(bubbleHoldOff, 0));
+  const onBubbleKey = e => { if (e.key === 'Escape' && dlBubbleOpen && !popOwner && !editDialog) closeBubble(); };
+  const onBubbleWin = () => { if (dlBubbleOpen && !bubbleTimer && !bubbleHold) armBubbleTimer(); };
+  const onBubbleResize = () => placeBubble();
+  document.addEventListener('keydown', onBubbleKey, true);
+  window.addEventListener('focus', onBubbleWin);
+  window.addEventListener('resize', onBubbleResize);
+  chrome.windows.onFocusChanged.addListener(onBubbleWin);
+  disposers.push(() => {
+    document.removeEventListener('keydown', onBubbleKey, true);
+    window.removeEventListener('focus', onBubbleWin);
+    window.removeEventListener('resize', onBubbleResize);
+    chrome.windows.onFocusChanged.removeListener(onBubbleWin);
+    clearTimeout(bubbleTimer);
+    dlBubbleOpen = false;
+    bubble.remove();
+    rootCls.remove('ocw-pop-open');
   });
   const onDlCreated = () => { syncLibraryDownloads?.(); syncDl(); };
   const onDlChanged = d => {
@@ -4069,6 +4422,7 @@
       dlDone = Date.now() + 4000;
       clearTimeout(dlDoneTimer);
       dlDoneTimer = setTimeout(syncDl, 4100);
+      if (popOwner !== 'dl') bubbleAdd(d.id);
     }
     syncDl();
   };
@@ -4362,17 +4716,14 @@
       pop.append(zoomRow());
       syncZoom();
       const game = menuRow('Gaming mode', gaming ? 'On' : 'Off', () => {
-        gaming = !gaming;
-        rootCls.toggle('ocw-gaming', gaming);
-        syncMenuLabel();
-        window.dispatchEvent(new Event('ocw-frame-change'));
-        if (anchor.isConnected) anchor.focus({ preventScroll: true });
+        toggleGaming(anchor);
+        if (anchor.isConnected && !gameIntro) anchor.focus({ preventScroll: true });
       });
       game.classList.add('ocw-gaming-toggle');
       game.setAttribute('role', 'menuitemcheckbox');
       game.setAttribute('aria-checked', String(gaming));
-      game.title = 'This window only. Pause page tint, new previews and audio animations.';
-      game.insertAdjacentHTML('afterbegin', '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4h6q2 0 2.5 2l1 5q0 2-2 1.5L10 10H6l-2.5 2.5Q1.5 13 1.5 11l1-5Q3 4 5 4ZM4 7h3M5.5 5.5v3M10 7.5h.1M12 6h.1"/></svg>');
+      game.title = 'This window only. No glass blur or Frost animations; pauses page tint, new previews and audio animations.';
+      game.insertAdjacentHTML('afterbegin', GAME_SVG);
       pop.append(game);
       add('Settings', 'Ctrl+F12', () => openUrl('vivaldi://settings'), AI.gear);
       add('Help', 'F1', () => openUrl('https://help.vivaldi.com/'), QI.globe);
@@ -4386,7 +4737,7 @@
       add(shelfHidden ? 'Show bookmarks bar' : 'Hide bookmarks bar', '', () => chrome.storage.local.set({[shelfHiddenKey]: !shelfHidden}), QI.star);
       add(showPresets ? 'Hide preset bookmarks' : 'Show preset bookmarks', '', () => chrome.storage.local.set({[presetKey]: !showPresets}), QI.star);
     } else if (page === 'Tabs & workspaces') {
-      add('Open tabs','F6', () => { if (topLayout()) openTabs(); else { peekRail(); panelEntry().focus(); } },AI.grid);
+      add('Open tabs','F6', () => { if (topLayout()) toggleTabsPanel(); else { peekRail(); panelEntry().focus(); } },AI.grid);
       add('Reopen closed tab','Ctrl+Shift+T', () => chrome.sessions.restore(),AI.undo);
       add('Workspaces','›', () => window.__ocwWs?.openPicker(),AI.grid);
       add('All tabs','', openSwitcher, AI.win);
@@ -4428,11 +4779,113 @@
       button.setAttribute('aria-label', button.title);
     }
   }
-  disposers.push(() => rootCls.remove('ocw-gaming'));
+  // ---- Gaming mode: this window only, never persisted. The first activation explains itself in a card. ----
+  // CSS (":root.ocw-gaming", last block of custom.css) removes glass blur and Frost animations; the
+  // pauses (page tint, previews, audio meters) read `gaming` directly. Tabs and media are never touched.
+  // The "seen" flag is profile-wide. The UI document has no localStorage, so it lives in chrome.storage.local.
+  const GAME_SEEN_KEY = 'ocw-gaming-intro';
+  const GAME_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4h6q2 0 2.5 2l1 5q0 2-2 1.5L10 10H6l-2.5 2.5Q1.5 13 1.5 11l1-5Q3 4 5 4ZM4 7h3M5.5 5.5v3M10 7.5h.1M12 6h.1"/></svg>';
+  let gameSeen = false, gameIntro = null;
+  chrome.storage.local.get(GAME_SEEN_KEY, d => { if (!chrome.runtime.lastError) gameSeen = !!d?.[GAME_SEEN_KEY]; });
+  const onGameSeen = (changes, area) => { if (area === 'local' && changes[GAME_SEEN_KEY]) gameSeen = !!changes[GAME_SEEN_KEY].newValue; };
+  chrome.storage.onChanged.addListener(onGameSeen);
+  // Bar indicator: next to the Frost mark (top bar: fixed beside it; sidebar: right after it in the rail head).
+  const gamePill = h('button', 'ocw-game-pill', GAME_SVG + '<i aria-hidden="true"></i>');
+  gamePill.type = 'button';
+  gamePill.hidden = true;
+  gamePill.title = 'Gaming mode on — click to turn off';
+  gamePill.setAttribute('aria-label', gamePill.title);
+  gamePill.addEventListener('click', () => {
+    const back = menuAnchor();
+    setGaming(false);
+    if (back?.isConnected) back.focus({ preventScroll: true });
+  });
+  function syncGamePill() {
+    gamePill.hidden = !gaming;
+    if (!gaming) return;
+    if (topLayout()) {
+      const browser = document.getElementById('browser');
+      if (browser && gamePill.parentElement !== browser) browser.append(gamePill);
+    } else if (railMenu.parentElement === railHead && railMenu.nextElementSibling !== gamePill) railMenu.after(gamePill);
+  }
+  function setGaming(on) {
+    if (gaming === on) return;
+    gaming = on;
+    rootCls.toggle('ocw-gaming', gaming);
+    syncMenuLabel();
+    syncGamePill();
+    window.dispatchEvent(new Event('ocw-frame-change'));
+  }
+  function toggleGaming(anchor) {
+    if (gaming) setGaming(false);
+    else if (gameSeen) setGaming(true);
+    else showGamingIntro(anchor);
+  }
+  // Centered card over a dimmed window. "Turn on" marks it seen and enables; "Not now", Esc and the
+  // dim layer only close it, so it shows again next time.
+  function showGamingIntro(anchor) {
+    if (gameIntro || appearanceDisposed) return;
+    const row = (icon, title, text) => '<li><span class="ocw-gi-ic" aria-hidden="true">' + icon + '</span><span class="ocw-gi-tx"><b>' + title + '</b><small>' + text + '</small></span></li>';
+    const el = h('dialog', 'ocw-gi',
+      '<span class="ocw-gi-badge" aria-hidden="true">' + GAME_SVG + '</span>' +
+      '<h2 id="ocw-gi-title">Gaming mode</h2>' +
+      '<p id="ocw-gi-sub">Lighter Frost while you play or stream.</p>' +
+      '<ul class="ocw-gi-rows">' +
+        row('<svg viewBox="0 0 16 16"><path d="M8 2.2s4.3 4.2 4.3 7.3a4.3 4.3 0 0 1-8.6 0C3.7 6.4 8 2.2 8 2.2Z"/></svg>', 'No glass blur', 'Menus and panels go solid. Frees the most GPU.') +
+        row('<svg viewBox="0 0 16 16"><path d="M1.8 9.5c1.3-4.6 2.6-4.6 3.9 0s2.6 4.6 3.9 0 2.6-4.6 3.9 0"/></svg>', 'No Frost animations', 'Panels and menus open instantly.') +
+        row('<svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>', 'Pauses background work', 'Page tint, tab previews and audio meters stop.') +
+      '</ul>' +
+      '<p id="ocw-gi-note">Videos and music keep playing. This window only.</p>' +
+      '<div class="ocw-gi-actions"><button type="button" class="ocw-gi-no">Not now</button><button type="button" class="ocw-gi-yes" autofocus>Turn on</button></div>');
+    el.setAttribute('aria-labelledby', 'ocw-gi-title');
+    el.setAttribute('aria-describedby', 'ocw-gi-sub ocw-gi-note');
+    const no = el.querySelector('.ocw-gi-no'), yes = el.querySelector('.ocw-gi-yes');
+    let done = false;
+    const close = enable => {
+      if (done) return;
+      done = true;
+      gameIntro = null;
+      removeEventListener('keydown', onKey, true);
+      if (enable) { gameSeen = true; chrome.storage.local.set({ [GAME_SEEN_KEY]: true }); }
+      el.close();
+      el.remove();
+      if (anchor?.isConnected) anchor.focus({ preventScroll: true });
+      if (enable) setGaming(true);
+    };
+    // Keep Tab inside the card (two stops) and let Esc cancel even if another handler would swallow it.
+    const onKey = e => {
+      if (done || !el.isConnected) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(false); }
+      if (e.key !== 'Tab') return;
+      e.preventDefault(); e.stopPropagation();
+      const at = [no, yes].indexOf(document.activeElement);
+      (at < 0 ? (e.shiftKey ? yes : no) : at ? no : yes).focus();
+    };
+    el.addEventListener('cancel', e => { e.preventDefault(); close(false); });
+    el.addEventListener('click', e => {
+      if (e.target !== el) return;
+      const r = el.getBoundingClientRect();
+      if (e.clientX < r.left || e.clientX > r.right || e.clientY < r.top || e.clientY > r.bottom) close(false);
+    });
+    no.addEventListener('click', () => close(false));
+    yes.addEventListener('click', () => close(true));
+    addEventListener('keydown', onKey, true);
+    gameIntro = { abort: () => close(false) };
+    document.body.append(el);
+    el.showModal();
+    yes.focus({ preventScroll: true });
+  }
+  disposers.push(() => {
+    gameIntro?.abort();
+    chrome.storage.onChanged.removeListener(onGameSeen);
+    gamePill.remove();
+    rootCls.remove('ocw-gaming');
+  });
   function syncMenuIcon() {
     const d = usesRail();
     moreBtn.innerHTML = topLayout() ? LOGO.replaceAll('ocw-set-lg', 'ocw-top-lg') : d ? '' : originalMenuIcon;
     syncMenuLabel();
+    syncGamePill();
     moreBtn.removeAttribute('aria-expanded');
   }
   moreBtn.addEventListener('click', () => {
@@ -4466,16 +4919,18 @@
     let i = 0;
     for (const x of g.filter(y => y.id !== id)) await setExt(x.id, { tiling: { ...tilingOf(x), index: i++ } });
   }
-  async function splitTabs(leftId, rightId) {
-    if (usesRail()) return requestPair(tabsById.get(leftId), tabsById.get(rightId), 'right');
+  // `stacked` puts the first tab on top of the second instead of beside it.
+  async function splitTabs(leftId, rightId, stacked = false) {
+    if (usesRail()) return requestPair(tabsById.get(leftId), tabsById.get(rightId), stacked ? 'bottom' : 'right');
     if (leftId == null || rightId == null || leftId === rightId) return false;
     let tabs = await queryTabs();
     await leaveTiles(tabs, leftId);
     tabs = await queryTabs();
     await leaveTiles(tabs, rightId);
     const tid = crypto.randomUUID();
-    await setExt(leftId, { tiling: { layout: 'row', type: 'selection', id: tid, index: 0 } });
-    await setExt(rightId, { tiling: { layout: 'row', type: 'selection', id: tid, index: 1 } });
+    const layout = stacked ? 'column' : 'row';
+    await setExt(leftId, { tiling: { layout, type: 'selection', id: tid, index: 0 } });
+    await setExt(rightId, { tiling: { layout, type: 'selection', id: tid, index: 1 } });
     chrome.tabs.update(leftId, { active: true });
     return true;
   }
@@ -4499,12 +4954,100 @@
     if (!other) other = tabs.find(t => t.index === cur.index + 1 && ok(t)) || tabs.find(t => t.index === cur.index - 1 && ok(t));
     return other ? splitTabs(cur.id, other.id) : false;
   }
+  // ---- Split exit mask ------------------------------------------------------
+  // Leaving split makes Vivaldi remount the active page (the guest keeps its state), and the content area
+  // stays black until that guest repaints at the new width: ~0.1 s on light pages, up to ~1 s on YouTube.
+  // Frost cannot avoid the remount, so it hides the gap: a loading card (page colour + Frost mark) grows from
+  // the active half into the full content area, is held until the guest reports the full size, then fades away.
+  const SPLIT_MASK = { grow: 240, fade: 160, capture: 150, cap: 2000, poll: 50, settle: 2, unsplit: 800 };
+  let splitMask = null;
+  const stopSplitMask = fast => { try { splitMask?.stop(fast); } catch { /* the mask never breaks an exit */ } };
+  disposers.push(() => stopSplitMask(true));
+  async function maskSplitExit(activeId) {
+    try {
+      stopSplitMask(true);
+      const sleep = ms => new Promise(r => setTimeout(r, ms));
+      const views = [...document.querySelectorAll(SPLIT_VIEW)];
+      const view = views.find(v => v.dataset.id === String(activeId));
+      const gate = window.__ocwCapGate;
+      if (appearanceDisposed || document.hidden || views.length !== 2 || !view || (gate && Date.now() < gate.tint)) return;
+      const from = view.getBoundingClientRect();
+      const rects = views.map(v => v.getBoundingClientRect());
+      const to = {
+        left: Math.min(...rects.map(r => r.left)), top: Math.min(...rects.map(r => r.top)),
+        right: Math.max(...rects.map(r => r.right)), bottom: Math.max(...rects.map(r => r.bottom)),
+      };
+      to.width = to.right - to.left; to.height = to.bottom - to.top;
+      if (!(from.width > 0 && from.height > 0 && to.width > 0 && to.height > 0)) return;
+      // A stacked pair keeps its width and only gains height on exit, so the guest is probed on that axis.
+      const tall = Math.abs(from.width - to.width) < 2 && to.height > from.height + 2;
+      const dim = tall ? 'innerHeight' : 'innerWidth', fromSize = tall ? from.height : from.width, toSize = tall ? to.height : to.width;
+      const probe = (el, ms) => Promise.race([
+        new Promise(res => { try { el.executeScript({ code: dim }, r => res(Array.isArray(r) ? r[0] : undefined)); } catch { res(undefined); } }),
+        sleep(ms).then(() => undefined),
+      ]);
+      const w0 = await probe(view.querySelector('webview'), SPLIT_MASK.capture);
+      if (!view.isConnected) return;
+      const el = h('div', 'ocw-split-mask');
+      const box = r => { el.style.left = r.left + 'px'; el.style.top = r.top + 'px'; el.style.width = r.width + 'px'; el.style.height = r.height + 'px'; };
+      box(from);
+      document.body.append(el);
+      const reduce = gaming || matchMedia('(prefers-reduced-motion: reduce)').matches;
+      let grown = Promise.resolve();
+      if (reduce) box(to);
+      else {
+        // Geometry, not a scale: the Frost mark in the middle must not stretch while the card grows.
+        const px = r => ({ left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
+        const grow = el.animate([px(from), px(to)], { duration: SPLIT_MASK.grow, easing: 'cubic-bezier(0.22, 0.61, 0.36, 1)', fill: 'forwards' });
+        grown = grow.finished.catch(() => {});
+      }
+      let stopped = false, capTimer = 0;
+      const ctl = {
+        stop(fast) {
+          if (stopped) return;
+          stopped = true;
+          clearTimeout(capTimer);
+          if (splitMask === ctl) splitMask = null;
+          if (fast || gaming) return el.remove();
+          el.animate([{ opacity: 1 }, { opacity: 0 }], { duration: SPLIT_MASK.fade, fill: 'forwards' }).finished
+            .catch(() => {}).then(() => el.remove());
+        },
+      };
+      splitMask = ctl;
+      capTimer = setTimeout(() => ctl.stop(false), SPLIT_MASK.cap);
+      // Hold until the re-mounted guest has reported the full width a few times in a row, or the cap passes.
+      (async () => {
+        const t0 = performance.now();
+        const want = w0 > 0 ? w0 * toSize / fromSize : toSize;
+        let full = 0;
+        try {
+          while (!stopped && performance.now() - t0 < SPLIT_MASK.cap) {
+            await sleep(SPLIT_MASK.poll);
+            if (stopped) return;
+            const pv = document.querySelector('.webpageview[data-id="' + activeId + '"]');
+            if (pv?.classList.contains('tiled')) {
+              // The write never untiled it (the exit failed or was undone): do not leave a stale card over live tiles.
+              if (performance.now() - t0 > SPLIT_MASK.unsplit) return ctl.stop(true);
+              continue;
+            }
+            const wv = pv?.querySelector('webview');
+            const w = wv ? await probe(wv, 300) : undefined;
+            full = typeof w === 'number' && Math.abs(w - want) <= Math.max(16, want * 0.02) ? full + 1 : 0;
+            if (full > SPLIT_MASK.settle) break;
+          }
+          await grown;
+        } catch { /* fall through: always remove */ }
+        ctl.stop(false);
+      })();
+    } catch { stopSplitMask(true); }
+  }
   async function closeSplit() {
     if (usesRail()) return requestPair(splitActive(), null, 'exit', splitActive());
     const cur = await currentTab();
     const tg = cur && tilingOf(cur);
     if (!tg) return false;
     const tabs = await queryTabs();
+    await maskSplitExit(cur.id);
     await Promise.all(groupOf(tabs, tg).map(x => setExt(x.id, { tiling: undefined })));
     return true;
   }
@@ -4516,8 +5059,36 @@
     const tg = t && tilingOf(t);
     if (!tg) return;
     const other = groupOf(tabs, tg).find(x => x.id !== id);
+    // Only the active tile can be captured, so the mask needs the remaining tab to be the active one.
+    if (other?.active && groupOf(tabs, tg).length <= 2) await maskSplitExit(other.id);
     await leaveTiles(tabs, id);
     if (other) chrome.tabs.update(other.id, { active: true });
+  }
+  // Keep one half and leave the split. The mask (and the kept page) need the kept tab to be the active one.
+  async function keepHalf(keepId) {
+    const tg = tilingOf(tabsById.get(keepId) || {});
+    if (!tg || !splitActive()) return false;
+    if (splitActive().id !== keepId) {
+      await nativeCall(chrome.tabs, 'update', keepId, { active: true }).catch(() => {});
+      for (let i = 0; i < 20 && splitActive()?.id !== keepId; i++) await new Promise(r => setTimeout(r, 25));
+      if (splitActive()?.id !== keepId) return false;
+    }
+    return closeSplit();
+  }
+  // Flip the pair between side by side and stacked. Only tiling data changes; the pages are not reloaded.
+  async function rotateSplit() {
+    if (usesRail()) {
+      const t = splitActive();
+      return t && tilingOf(t) ? requestPair(t, null, 'rotate', t) : false;
+    }
+    const tabs = await queryTabs();
+    const cur = tabs.find(t => t.active);
+    const tg = cur && tilingOf(cur);
+    const g = tg ? groupOf(tabs, tg) : [];
+    if (g.length !== 2) return false;
+    const id = crypto.randomUUID(), layout = flipLayout(tg);
+    await Promise.all(g.map(x => setExt(x.id, { tiling: { ...tilingOf(x), id, layout } })));
+    return true;
   }
   async function swapSides(id) {
     if (usesRail()) return requestPair(splitActive(), null, 'swap', tabsById.get(id));
@@ -4631,7 +5202,7 @@
     chrome.tabs.update(g[i].id, { active: true });
     return true;
   }
-  window.__ocwSplit = { split: splitTabs, splitWithRecent, splitOrPick, replace: replaceHalf, pick: openSpPick, close: closeSplit, closeHalf, swap: swapSides, focus: focusSide, mru: () => mru.slice() };
+  window.__ocwSplit = { split: splitTabs, splitWithRecent, splitOrPick, replace: replaceHalf, pick: openSpPick, close: closeSplit, closeHalf, keep: keepHalf, rotate: rotateSplit, swap: swapSides, focus: focusSide, mru: () => mru.slice() };
   disposers.push(() => { delete window.__ocwSplit; });
 
   // Shortcuts. Ctrl+Shift+S is taken by Vivaldi (Toggle Footer), so the split combo is Ctrl+Alt+S.
@@ -4663,7 +5234,7 @@
   const onVivKey = (win, combo) => {
     if (win !== windowId) return;
     if (splitDrag && (combo === 'Esc' || combo === 'Escape')) splitDrag.cancel();
-    else if (combo === 'F6' && topLayout() && !popOwner) openTabs();
+    else if (combo === 'F6' && topLayout() && !popOwner) toggleTabsPanel();
     else runCombo(combo);
   };
   try { vivaldi.tabsPrivate.onKeyboardShortcut.addListener(onVivKey); } catch { /* no forwarded shortcuts */ }
@@ -4675,44 +5246,135 @@
   disposers.push(() => { delete window.__ocwSplitKeys; });
 
   const SPLIT_VIEW = '#webpage-stack > .tiled.visible .webpageview.tiled[data-id]';
-  // Native Vivaldi owns the divider and its drag handle. Track only a live pair.
-  const splitExit = railAction('ocw-split-exit', 'Exit split view (Ctrl+Shift+X)', closeSplit);
-  splitExit.setAttribute('aria-keyshortcuts', 'Control+Shift+X');
-  splitExit.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>';
-  let splitViews = [], splitIds = null;
-  function positionSplitExit() {
+  // Native Vivaldi owns the divider and its drag handle. Frost adds two hover affordances over a live pair:
+  // a pill at the top edge (keep one half, or exit) and a rotate button on the divider.
+  function hoverFade(el, delay) {
+    let timer = 0;
+    return {
+      show() { clearTimeout(timer); timer = 0; el.setAttribute('data-show', ''); },
+      hide(now) {
+        if (now) { clearTimeout(timer); timer = 0; el.removeAttribute('data-show'); }
+        else if (!timer) timer = setTimeout(() => { timer = 0; el.removeAttribute('data-show'); }, delay);
+      },
+    };
+  }
+  const splitEdge = h('div', 'ocw-split-edge');
+  const splitPill = h('div', 'ocw-split-pill');
+  splitPill.setAttribute('role', 'toolbar');
+  splitPill.setAttribute('aria-label', 'Split view');
+  // Divider button swaps the two halves (left/right or top/bottom); rotating lives in the split menu.
+  const splitRot = railAction('ocw-split-rot', 'Swap sides', () => { const t = splitActive(); return t && swapSides(t.id); });
+  splitRot.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 5.5h10m0 0L10 3m2.5 2.5L10 8M13.5 10.5h-10m0 0L6 8m-2.5 2.5L6 13"/></svg>';
+  const splitEls = [splitEdge, splitPill, splitRot];
+  const pillFade = hoverFade(splitPill, 400), rotFade = hoverFade(splitRot, 300);
+  // Keep buttons map to the tiles by index: 0 is the left/top tile, 1 the right/bottom one.
+  const keepAt = i => {
+    const t = splitActive(), tg = t && tilingOf(t);
+    const pair = tg ? groupOf([...tabsById.values()], tg) : [];
+    if (pair.length === 2) keepHalf(pair[i].id);
+  };
+  const pillBtn = (cls, run) => {
+    const b = h('button', cls);
+    b.type = 'button';
+    b.addEventListener('click', () => { pillFade.hide(true); run(); });
+    return b;
+  };
+  const keepFirst = pillBtn('', () => keepAt(0)), keepSecond = pillBtn('', () => keepAt(1));
+  const pillClose = pillBtn('ocw-split-pill-x', closeSplit);
+  pillClose.title = 'Exit split view (Ctrl+Shift+X)';
+  pillClose.setAttribute('aria-label', pillClose.title);
+  pillClose.setAttribute('aria-keyshortcuts', 'Control+Shift+X');
+  pillClose.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>';
+  splitPill.append(keepFirst, h('span', 'ocw-split-pill-sep'), keepSecond, h('span', 'ocw-split-pill-sep'), pillClose);
+  let splitViews = [], splitIds = null, splitStacked = false, splitGeo = null;
+  function syncPillLabels() {
+    splitRot.toggleAttribute('data-stacked', splitStacked);
+    for (const [btn, word] of [[keepFirst, splitStacked ? 'top' : 'left'], [keepSecond, splitStacked ? 'bottom' : 'right']]) {
+      btn.textContent = 'Keep ' + word;
+      btn.title = btn.textContent;
+      btn.setAttribute('aria-label', btn.textContent);
+    }
+  }
+  syncPillLabels();
+  for (const el of [splitEdge, splitPill]) {
+    el.addEventListener('pointerenter', pillFade.show);
+    el.addEventListener('pointerleave', () => pillFade.hide());
+  }
+  splitPill.addEventListener('focusin', pillFade.show);
+  splitPill.addEventListener('focusout', () => pillFade.hide());
+  splitRot.addEventListener('pointerenter', rotFade.show);
+  splitRot.addEventListener('pointerleave', () => rotFade.hide());
+  splitRot.addEventListener('focusin', rotFade.show);
+  splitRot.addEventListener('focusout', () => rotFade.hide());
+  // The divider lives in the UI, so hovering its gap reaches this document (pages never do).
+  let rotIdle = 0;
+  const onSplitMove = e => {
+    const g = splitGeo;
+    if (!g || !splitRot.isConnected) return;
+    const onBtn = splitRot.contains(e.target);
+    if (e.buttons && !onBtn) return rotFade.hide(true);
+    if (e.clientX >= g.x0 && e.clientX <= g.x1 && e.clientY >= g.y0 && e.clientY <= g.y1) {
+      rotFade.show();
+      // Leaving the gap into a page sends nothing here (pages swallow pointer events), so the button
+      // hides once moves in the gap stop, unless the pointer is resting on it.
+      clearTimeout(rotIdle);
+      rotIdle = setTimeout(() => { if (!splitRot.matches(':hover, :focus-within')) rotFade.hide(true); }, 700);
+    }
+    else if (!onBtn) rotFade.hide();
+  };
+  document.addEventListener('pointermove', onSplitMove, { passive: true, capture: true });
+  const removeSplitUi = () => { splitGeo = null; pillFade.hide(true); rotFade.hide(true); for (const el of splitEls) el.remove(); };
+  function positionSplitUi() {
     if (splitViews.length !== 2 || appearanceDisposed) return;
-    const [a, b] = splitViews.map(v => v.getBoundingClientRect()).sort((a, b) => a.left - b.left);
-    if (!a.width || !b.width || !a.height || !b.height || a.right > b.left + 1) {
-      splitExit.remove();
+    const [a, b] = splitViews.map(v => v.getBoundingClientRect()).sort((a, b) => splitStacked ? a.top - b.top : a.left - b.left);
+    if (!a.width || !b.width || !a.height || !b.height || (splitStacked ? a.bottom > b.top + 1 : a.right > b.left + 1)) {
+      splitGeo = null;
+      for (const el of splitEls) el.remove();
       return;
     }
-    // Inside the right card, inset like the card padding, so it never straddles the gutter or a scrollbar.
-    splitExit.style.left = Math.round(b.left + 8) + 'px';
-    splitExit.style.top = Math.round(Math.max(a.top, b.top) + 8) + 'px';
-    if (!splitExit.isConnected) document.body.append(splitExit);
+    // The hot strip and pill sit at the top edge of the content area, centered on it.
+    const area = splitViews[0].closest('#webpage-stack > .tiled')?.getBoundingClientRect();
+    const top = area ? area.top : Math.min(a.top, b.top) - 8;
+    const mid = area ? (area.left + area.right) / 2 : (Math.min(a.left, b.left) + Math.max(a.right, b.right)) / 2;
+    splitEdge.style.left = splitPill.style.left = Math.round(mid) + 'px';
+    splitEdge.style.top = Math.round(top) + 'px';
+    splitPill.style.top = Math.round(top + 6) + 'px';
+    // Rotate button: centered on the divider; hovering the gap (plus a little slack) reveals it.
+    const tol = 6;
+    splitGeo = splitStacked
+      ? { x0: Math.max(a.left, b.left), x1: Math.min(a.right, b.right), y0: a.bottom - tol, y1: b.top + tol }
+      : { x0: a.right - tol, x1: b.left + tol, y0: Math.max(a.top, b.top), y1: Math.min(a.bottom, b.bottom) };
+    splitRot.style.left = Math.round((splitGeo.x0 + splitGeo.x1) / 2) + 'px';
+    splitRot.style.top = Math.round((splitGeo.y0 + splitGeo.y1) / 2) + 'px';
+    for (const el of splitEls) if (!el.isConnected) document.body.append(el);
   }
-  const splitResize = new ResizeObserver(positionSplitExit);
+  const splitResize = new ResizeObserver(positionSplitUi);
   function bindSplitViews() {
     const views = splitIds ? [...document.querySelectorAll(SPLIT_VIEW)].filter(v => splitIds.has(v.dataset.id)) : [];
     if (views.length === splitViews.length && views.every((v, i) => splitViews[i] === v)) return;
     splitResize.disconnect();
     splitViews = views;
-    if (views.length !== 2) return splitExit.remove();
+    if (views.length !== 2) return removeSplitUi();
     for (const view of views) splitResize.observe(view);
-    positionSplitExit();
+    positionSplitUi();
   }
   function syncSplitExit(active) {
     const tile = active && tilingOf(active);
     if (!tile && !splitIds) return;
     const pair = tile ? groupOf([...tabsById.values()], tile) : [];
     splitIds = pair.length === 2 ? new Set(pair.map(t => String(t.id))) : null;
+    if (isStacked(tile) !== splitStacked) { splitStacked = isStacked(tile); syncPillLabels(); }
     bindSplitViews();
+    positionSplitUi();
   }
   uiWatch(() => {
     if (splitIds && (splitViews.length !== 2 || splitViews.some(v => !v.isConnected))) bindSplitViews();
   });
-  disposers.push(() => { splitResize.disconnect(); splitExit.remove(); splitIds = null; splitViews = []; });
+  disposers.push(() => {
+    document.removeEventListener('pointermove', onSplitMove, true);
+    clearTimeout(rotIdle);
+    splitResize.disconnect(); removeSplitUi(); splitIds = null; splitViews = [];
+  });
 
   // Window controls live in the top edge of the frame, beside the drag strip.
   document.body.appendChild(controls);
@@ -5031,7 +5693,7 @@
     down: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M8 2.5v8M4.5 7 8 10.5 11.5 7M3 13.5h10"/></svg>',
     note: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4 2.5h6l2.5 2.5v8.5h-8.5z"/><path d="M9.5 2.5v3h3M6 8.5h4.5M6 11h3"/></svg>',
     archive: '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="3.5" rx="1"/><path d="M3.3 6.5v6.2h9.4V6.5M6.5 9.3h3"/></svg>',
-    puzzle: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 5.5h2.5a1.5 1.5 0 1 1 3 0H11V8a1.5 1.5 0 1 1 0 3v2.5H3z"/></svg>',
+    puzzle: '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M2.5 4.5h3.2a1.8 1.8 0 1 1 3.6 0h3.2v2.95a1.8 1.8 0 1 1 0 3.6V14h-10z"/></svg>',
   };
   // Substring hits rank first (earlier and word-start is better), then in-order letter matches.
   function fuzzy(q, s) {
@@ -7152,7 +7814,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.11';
+    const FROST_VERSION = '1.0.12';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
@@ -7835,6 +8497,7 @@
         releaseSettings(record);
       }
       for (const r of document.querySelectorAll('.vivaldi-settings')) {
+        watchRoot(r);
         const fresh = !r.dataset.ocwSet;
         decorate(r);
         if (!r.dataset.ocwSet) continue;
@@ -7846,25 +8509,35 @@
       for (const el of dirty) { if (el.isConnected) brandText(el); }
       dirty.clear();
     };
+    // Two observers keep the whole-UI cost low. `mo` watches only for a settings view appearing (childList)
+    // and for the layout flag; `moIn` (class/text changes) is attached to a settings view only while one exists,
+    // so class and text churn elsewhere in the UI never queues records or calls closest().
     const mo = new MutationObserver(recs => {
       let relevant = !usesRail() || added.some(a => !a.root.isConnected);
       for (const r of recs) {
-        const t = r.type === 'characterData' ? r.target.parentElement : r.target;
-        if (t === layoutRoot || t?.closest('.vivaldi-settings')) {
-          relevant = true;
-          if (r.type !== 'attributes' && t.closest('.settings-content')) dirty.add(t);
-        } else if (!relevant && r.type === 'childList') {
+        if (relevant) break;
+        if (r.target === layoutRoot) relevant = true;
+        else if (r.type === 'childList') {
           relevant = [...r.addedNodes].some(n => n.nodeType === 1 &&
             (n.matches('.vivaldi-settings') || n.querySelector('.vivaldi-settings')));
         }
       }
       if (relevant && !raf) raf = requestAnimationFrame(scan);
     });
-    mo.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'], characterData: true });
+    const moIn = new MutationObserver(recs => {
+      for (const r of recs) {
+        if (r.type === 'attributes') continue;
+        const t = r.type === 'characterData' ? r.target.parentElement : r.target;
+        if (t?.closest('.settings-content')) dirty.add(t);
+      }
+      if (!raf) raf = requestAnimationFrame(scan);
+    });
+    const watchRoot = r => moIn.observe(r, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'], characterData: true });
+    mo.observe(document.body, { childList: true, subtree: true });
     mo.observe(layoutRoot, { attributes: true, attributeFilter: ['data-ocw-layout'] });
     scan();
     disposers.push(() => {
-      mo.disconnect(); cancelAnimationFrame(raf);
+      mo.disconnect(); moIn.disconnect(); cancelAnimationFrame(raf);
       dirty.clear();
       added.splice(0).forEach(releaseSettings);
     });
@@ -8236,7 +8909,7 @@
       if (!panel.hidden) archDraw();
       return saved.minutes;
     }
-    const ARCH = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="3.5" rx="1"/><path d="M3.3 6.5v6.2h9.4V6.5M6.5 9.3h3"/></svg>';
+    const ARCH = '<svg viewBox="0 0 16 16" aria-hidden="true"><rect x="2" y="3" width="12" height="3.5" rx="1"/><path d="M3.3 6.5v6.2h9.4V6.5"/><path class="ocw-arch-slot" d="M6.5 9.3h3"/></svg>';
     const RESTORE = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M3 8a5 5 0 1 0 1.8-3.8"/><path d="M3 3v3h3"/></svg>';
     const X = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M4.5 4.5l7 7M11.5 4.5l-7 7"/></svg>';
     const ago = ts => { const m = Math.round((Date.now() - ts) / 60000); return m < 60 ? Math.max(1, m) + ' min ago' : m < 1440 ? Math.round(m / 60) + 'h ago' : m < 2880 ? 'yesterday' : Math.round(m / 1440) + ' days ago'; };
@@ -8406,9 +9079,11 @@
       panel.style.left = Math.max(8, Math.min(window.innerWidth - 368, r.right - 360 + 14)) + 'px';
       panel.style.top = (r.bottom + 10) + 'px';
     }
-    function archOpen() { archHot = 0; archConfirm = false; archPrune(); archDraw(); panel.hidden = false; if (usesRail() || (!btn.hidden && btn.isConnected)) archPlace(); else { panel.style.left = (window.innerWidth - 376) + 'px'; panel.style.top = '64px'; } }
+    function archOpen() { archHot = 0; archConfirm = false; archPrune(); archDraw(); panel.hidden = false; archActive(); if (usesRail() || (!btn.hidden && btn.isConnected)) archPlace(); else { panel.style.left = (window.innerWidth - 376) + 'px'; panel.style.top = '64px'; } }
+    function archActive() { btn.classList.toggle('ocw-arch-active', !panel.hidden); btn.setAttribute('aria-expanded', String(!panel.hidden)); }
     function archClose() {
       panel.hidden = true;
+      archActive();
       archOrder = [];
       // archOpen redraws from items. Release up to 200 rows after the exit snapshot.
       queueMicrotask(() => { if (panel.hidden) panel.replaceChildren(); });
@@ -8972,6 +9647,259 @@
       document.removeEventListener('keydown', onKey, true);
       panel.remove(); btn.remove(); toast?.remove(); clearTimeout(toastTimer);
       delete window.__ocwSndBtn; delete window.__ocwSndSync;
+    });
+  }
+
+  // ---- Extensions in the bar: pinned extension icons plus an "Extensions" menu. ----
+  // Vivaldi still renders every extension action natively (its own React toolbar, hidden here), so popups,
+  // badges, side panels and shortcuts keep working. Frost buttons only forward clicks: the native button is
+  // moved under the Frost button for one synchronous click, so the popup anchors there.
+  {
+    const PINS_KEY = 'ocw-ext-pins';
+    const HIDDEN_PREF = 'vivaldi.address_bar.extensions.hidden_extensions';
+    const SHOW_ALL_PREF = 'vivaldi.address_bar.extensions.show_all_toggle';
+    const SKIP = new Set(['ddkjiahejlhfcafbddmgiahcphecmpfh', 'glkpjbkiinmgnjadlmaffdkpkkfgpeco']); // uBlock Origin Lite and Frost Helper stay out of the bar
+    const PIN_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M6 2.5h4l-.6 4 2.1 2.2v1H8.6V14H7.4V9.7H4.5v-1l2.1-2.2z"/></svg>';
+    const unpinned = new Set();
+    const names = new Map();
+    const askedNames = new Set();
+    let ready = false, items = [], syncTimer = 0, renderAsked = false, saved = '', menuSig = '';
+
+    const wrap = h('div', 'ocw-ext');
+    wrap.hidden = true;
+    const divider = h('span', 'ocw-ext-div');
+    divider.setAttribute('aria-hidden', 'true');
+    const pinsEl = h('div', 'ocw-ext-pins');
+    pinsEl.setAttribute('role', 'group');
+    pinsEl.setAttribute('aria-label', 'Pinned extensions');
+    const puzzle = h('button', 'ocw-grid ocw-ext-more', AI.puzzle);
+    puzzle.type = 'button';
+    puzzle.title = 'Extensions';
+    puzzle.setAttribute('aria-label', 'Extensions');
+    puzzle.setAttribute('aria-haspopup', 'menu');
+    puzzle.setAttribute('aria-expanded', 'false');
+    // Pinned icons sit before Read later; the puzzle stays after it.
+    const pinsWrap = h('div', 'ocw-ext ocw-ext-pinned');
+    pinsWrap.hidden = true;
+    pinsWrap.append(divider, pinsEl);
+    wrap.append(puzzle);
+    window.__ocwExtEl = wrap;
+    window.__ocwExtPinsEl = pinsWrap;
+
+    // Vivaldi's own render of each action: <div class="<id> ExtensionIcon"><button><img></button></div>.
+    const natives = () => {
+      const m = new Map();
+      for (const w of document.querySelectorAll('#browser .toolbar-extensions .ExtensionIcon')) {
+        const id = [...w.classList].find(c => /^[a-p]{32}$/.test(c));
+        if (id && !m.has(id)) m.set(id, w);
+      }
+      return m;
+    };
+
+    // Click (or right-click) the real button after parking it exactly over the Frost anchor.
+    // Vivaldi measures the native button when the action answers (async), and again while the popup is open,
+    // so it stays parked over the anchor until another extension is fired.
+    let parked = null;
+    const PARK = ['position', 'left', 'top', 'width', 'height', 'margin'];
+    function fire(id, anchor, ctx) {
+      const wrap = natives().get(id), b = wrap?.querySelector('button');
+      if (parked && parked !== wrap) for (const k of PARK) parked.style.removeProperty(k);
+      parked = null;
+      if (!b) {
+        try { window.vivaldi?.extensionActionUtils?.executeExtensionAction(id, windowId, () => {}); } catch { /* no native button: run the action without a popup */ }
+        return;
+      }
+      const r = anchor.getBoundingClientRect();
+      const box = { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: '0' };
+      // Park the icon wrapper (Vivaldi measures it, not the button) so the popup opens under the anchor.
+      for (const [k, v] of Object.entries(box)) wrap.style.setProperty(k, v, 'important');
+      parked = wrap;
+      {
+        if (ctx) b.dispatchEvent(new MouseEvent('contextmenu', { bubbles: true, cancelable: true, view: window, button: 2, clientX: ctx.clientX, clientY: ctx.clientY }));
+        else {
+          // Vivaldi's toolbar buttons act on the pointer sequence, a bare click() does nothing.
+          const at = { bubbles: true, cancelable: true, view: window, button: 0, clientX: r.left + r.width / 2, clientY: r.top + r.height / 2 };
+          for (const t of ['pointerdown', 'mousedown', 'pointerup', 'mouseup', 'click'])
+            b.dispatchEvent(new (t.startsWith('pointer') ? PointerEvent : MouseEvent)(t, { ...at, buttons: t.endsWith('down') ? 1 : 0, pointerId: 1, isPrimary: true }));
+        }
+      }
+    }
+
+    function save() {
+      saved = JSON.stringify([...unpinned].sort());
+      chrome.storage.local.set({ [PINS_KEY]: { unpinned: [...unpinned] } });
+    }
+    // Vivaldi's own "hidden" list would stop its (hidden) buttons from rendering, so it is folded into ours and kept empty.
+    async function adoptVivaldiPrefs() {
+      const prefs = window.vivaldi?.prefs;
+      if (!prefs?.get || !prefs.set) return;
+      try {
+        const hid = await prefs.get(HIDDEN_PREF);
+        if (Array.isArray(hid?.value) && hid.value.length) {
+          for (const id of hid.value) unpinned.add(id);
+          save();
+          await prefs.set({ path: HIDDEN_PREF, value: [] });
+        }
+        const all = await prefs.get(SHOW_ALL_PREF);
+        if (all?.value === true) await prefs.set({ path: SHOW_ALL_PREF, value: false });
+      } catch { /* settings stay as they are */ }
+    }
+    function loadNames() {
+      try { chrome.management.getAll(list => { if (chrome.runtime.lastError) return; for (const e of list || []) names.set(e.id, e.name); schedule(); }); } catch { /* names fall back to the native tooltip */ }
+    }
+
+    function paintBtn(b, x) {
+      const img = b.querySelector('img');
+      if (x.icon) { if (img.getAttribute('src') !== x.icon) img.src = x.icon; img.hidden = false; }
+      else img.hidden = true;
+      if (b.title !== x.name) { b.title = x.name; b.setAttribute('aria-label', x.name); }
+      const badge = b.querySelector('.ocw-ext-badge');
+      if (badge.textContent !== x.badge) badge.textContent = x.badge;
+    }
+    function makeBtn(id) {
+      const b = h('button', 'ocw-grid ocw-ext-btn extensionId', '<img alt=""><span class="ocw-ext-badge" aria-hidden="true"></span>');
+      b.type = 'button';
+      b.dataset.ext = id;
+      b.addEventListener('click', () => fire(id, b));
+      b.addEventListener('contextmenu', e => { e.preventDefault(); fire(id, b, e); });
+      return b;
+    }
+
+    function sync() {
+      if (!ready) return;
+      const list = [];
+      for (const [id, w] of natives()) {
+        if (SKIP.has(id) || id === chrome.runtime.id) continue;
+        const nb = w.querySelector('button');
+        const name = names.get(id) || nb?.title || nb?.getAttribute('aria-label') || 'Extension';
+        if (!names.has(id) && !askedNames.has(id)) { askedNames.add(id); loadNames(); }
+        list.push({ id, name, icon: w.querySelector('img')?.getAttribute('src') || '', badge: (w.querySelector('.button-badge')?.textContent || '').trim().slice(0, 4) });
+      }
+      items = list;
+      const pinned = list.filter(x => !unpinned.has(x.id));
+      wrap.hidden = !list.length;
+      pinsWrap.hidden = !pinned.length;
+      const old = new Map([...pinsEl.children].map(b => [b.dataset.ext, b]));
+      pinned.forEach((x, i) => {
+        const b = old.get(x.id) || makeBtn(x.id);
+        old.delete(x.id);
+        paintBtn(b, x);
+        if (pinsEl.children[i] !== b) pinsEl.insertBefore(b, pinsEl.children[i] || null);
+      });
+      for (const b of old.values()) b.remove();
+      if (list.length && !wrap.isConnected && !renderAsked) { renderAsked = true; render(); }
+      const sig = JSON.stringify([list.map(x => [x.id, x.name, x.icon]), [...unpinned]]);
+      if (popOwner === 'ext' && sig !== menuSig) repaintMenu();
+      menuSig = sig;
+    }
+    function schedule() { clearTimeout(syncTimer); syncTimer = setTimeout(() => { sync(); adoptVivaldiPrefs().then(() => { /* picked up by the next native change */ }); }, 80); }
+
+    // The menu: every extension with a toolbar action, with a pin toggle.
+    function fillMenu() {
+      pop.append(h('div', 'ocw-menu-heading', 'Extensions'));
+      for (const x of items) {
+        const pinned = !unpinned.has(x.id);
+        const row = h('div', 'ocw-pop-row ocw-ext-row');
+        row.setAttribute('role', 'group');
+        row.setAttribute('aria-label', x.name);
+        row.dataset.ext = x.id;
+        const go = h('button', 'ocw-ext-go');
+        go.type = 'button';
+        go.title = x.name;
+        if (x.icon) { const img = h('img'); img.alt = ''; img.src = x.icon; go.append(img); }
+        else go.append(Object.assign(h('i'), { textContent: x.name.charAt(0).toUpperCase() }));
+        go.append(Object.assign(h('span', 'ocw-pop-l'), { textContent: x.name }));
+        const pin = h('button', 'ocw-ext-pin', PIN_SVG);
+        pin.type = 'button';
+        pin.setAttribute('aria-pressed', String(pinned));
+        const hint = (pinned ? 'Unpin ' : 'Pin ') + x.name + (pinned ? ' from the bar' : ' to the bar');
+        pin.title = hint;
+        pin.setAttribute('aria-label', hint);
+        row.append(go, pin);
+        row.addEventListener('click', e => {
+          if (e.target.closest('.ocw-ext-pin')) return;
+          closePop();
+          fire(x.id, puzzle);
+        });
+        row.addEventListener('contextmenu', e => { e.preventDefault(); closePop(); fire(x.id, puzzle, e); });
+        row.addEventListener('mouseenter', () => setHot(popRows().indexOf(row)));
+        pin.addEventListener('click', e => {
+          e.stopPropagation();
+          if (unpinned.has(x.id)) unpinned.delete(x.id); else unpinned.add(x.id);
+          save();
+          sync();
+          pop.querySelector(`.ocw-ext-row[data-ext="${x.id}"] .ocw-ext-pin`)?.focus({ preventScroll: true });
+        });
+        pop.append(row);
+      }
+    }
+    function repaintMenu() {
+      if (!items.length) return closePop();
+      const f = pop.contains(document.activeElement) ? document.activeElement : null;
+      const id = f?.closest('.ocw-ext-row')?.dataset.ext, pinBtn = f?.classList.contains('ocw-ext-pin');
+      pop.textContent = '';
+      fillMenu();
+      placePop();
+      if (id) pop.querySelector(`.ocw-ext-row[data-ext="${id}"] ${pinBtn ? '.ocw-ext-pin' : '.ocw-ext-go'}`)?.focus({ preventScroll: true });
+    }
+    puzzle.addEventListener('click', () => {
+      if (popOwner === 'ext') return closePop();
+      if (items.length) openPop('ext', puzzle, 288, fillMenu);
+    });
+    // The shared popover marks the anchor "on"; mirror that into aria-expanded.
+    const expandedWatch = new MutationObserver(() => puzzle.setAttribute('aria-expanded', String(puzzle.classList.contains('ocw-on'))));
+    expandedWatch.observe(puzzle, { attributes: true, attributeFilter: ['class'] });
+
+    // Follow Vivaldi's toolbar: icons, badges and the set of extensions all change in its DOM.
+    const nativeWatch = new MutationObserver(schedule);
+    const watched = new WeakSet();
+    const watchNatives = () => {
+      for (const c of document.querySelectorAll('#browser .toolbar-extensions')) {
+        if (watched.has(c)) continue;
+        watched.add(c);
+        nativeWatch.observe(c, { childList: true, subtree: true, characterData: true, attributes: true, attributeFilter: ['src', 'class', 'title'] });
+        schedule();
+      }
+    };
+    const watchTimer = setInterval(watchNatives, 2000);
+
+    const onPins = (changes, area) => {
+      const c = changes[PINS_KEY];
+      if (area !== 'local' || !c) return;
+      const list = c.newValue?.unpinned || [];
+      if (JSON.stringify([...list].sort()) === saved) return;
+      unpinned.clear();
+      for (const id of list) unpinned.add(id);
+      saved = JSON.stringify([...unpinned].sort());
+      sync();
+    };
+    chrome.storage.onChanged.addListener(onPins);
+    const mgmt = ['onInstalled', 'onUninstalled', 'onEnabled', 'onDisabled'].map(k => chrome.management?.[k]).filter(Boolean);
+    for (const ev of mgmt) ev.addListener(loadNames);
+
+    chrome.storage.local.get(PINS_KEY, r => {
+      for (const id of r?.[PINS_KEY]?.unpinned || []) unpinned.add(id);
+      saved = JSON.stringify([...unpinned].sort());
+      ready = true;
+      loadNames();
+      adoptVivaldiPrefs().finally(() => {
+        rootCls.add('ocw-ext-on'); // from here the native buttons are parked out of sight
+        watchNatives();
+        sync();
+      });
+    });
+
+    disposers.push(() => {
+      clearInterval(watchTimer); clearTimeout(syncTimer);
+      nativeWatch.disconnect(); expandedWatch.disconnect();
+      chrome.storage.onChanged.removeListener(onPins);
+      for (const ev of mgmt) ev.removeListener(loadNames);
+      if (popOwner === 'ext') closePop();
+      rootCls.remove('ocw-ext-on');
+      wrap.remove();
+      pinsWrap.remove();
+      delete window.__ocwExtEl;
+      delete window.__ocwExtPinsEl;
     });
   }
 
@@ -10012,14 +10940,20 @@
       const ttl = acts ? 6000 : 3000;
       let bar = null;
       if (acts) { bar = usEl('i', 'ocw-us-bar'); bar.style.animationDuration = ttl + 'ms'; el.appendChild(bar); }
-      const arm = () => {
+      // A fresh bar already starts from 0 when it is attached. Only a pause/resume (mouseleave) restarts it,
+      // through the Animation API, so no forced layout read is needed.
+      const arm = restart => {
         clearTimeout(usTimers[slot]);
         usTimers[slot] = setTimeout(() => { usToastHide(slot); if (o.onExpire) o.onExpire(); }, ttl);
-        if (bar) { bar.style.animation = 'none'; void bar.offsetWidth; bar.style.animation = ''; bar.style.animationDuration = ttl + 'ms'; }
+        if (bar && restart) {
+          bar.style.animationPlayState = '';
+          const a = bar.getAnimations()[0];
+          if (a) { a.currentTime = 0; a.play(); }
+        }
       };
       if (o.buttons && o.buttons.length) {
         el.addEventListener('mouseenter', () => { clearTimeout(usTimers[slot]); if (bar) bar.style.animationPlayState = 'paused'; });
-        el.addEventListener('mouseleave', arm);
+        el.addEventListener('mouseleave', () => arm(true));
       }
       dsStack().appendChild(el);
       usSlots[slot] = el;

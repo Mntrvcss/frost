@@ -15,6 +15,23 @@ html:not([data-frost-off~="waGlass"]) {
 
 &, & body, & #app { background: #15172b !important; }
 
+/* Loading splash: WhatsApp paints it cream (rgb 247 245 243) in its light theme for a few frames before it switches
+   to dark, which flashed on every load. Paint it plain dark (the page base, no wallpaper blobs) in either theme, with readable light text. */
+/* The second loader (progress bar + "End-to-end encrypted") gets the same plain dark, so the two read as one. */
+& :is(#wa_web_initial_startup, [data-testid="wa-web-loading-screen"]) {
+  background: #15172b !important;
+  color: rgb(255 255 255 / 0.6) !important;
+}
+& #wa_web_initial_startup :is(div, span) { color: inherit !important; }
+/* The logo's shimmer overlay (::after) is tuned to WhatsApp's own splash colors and shows as a light block on ours. */
+& :is(#wa_web_initial_startup, [data-testid="wa-web-loading-screen"]) :is(div, span)::after { display: none !important; }
+/* The second loader masks its logo shimmer with blocks painted in WhatsApp's own grey; on our dark they show as boxes. */
+& [data-testid="wa-web-loading-screen"] :is(div, span) { background-color: transparent !important; background-image: none !important; box-shadow: none !important; }
+& #wa_web_initial_startup > div:nth-of-type(2) { color: #f5f6fa !important; }
+& #wa_web_initial_startup progress { background: transparent !important; accent-color: #22c9a0; }
+& #wa_web_initial_startup progress::-webkit-progress-bar { background: rgb(255 255 255 / 0.12) !important; border-radius: 2px; }
+& #wa_web_initial_startup progress::-webkit-progress-value { background: #22c9a0 !important; border-radius: 2px; }
+
 /* Wallpaper: soft color blobs behind everything. */
 [data-testid="wa-web-main-screen"] {
   background:
@@ -24,13 +41,13 @@ html:not([data-frost-off~="waGlass"]) {
     linear-gradient(135deg, #1b1f3b 0%, #2a1838 55%, #0f2a2a 100%) !important;
 }
 
-#app .two { background: transparent !important; }
+#app :is(.two, .three) { background: transparent !important; }
 
 /* The three cards: icon rail, chat list, conversation. */
-#app .two > header,
-#app .two > div:has(#side),
-#app .two > div:has(#main),
-#app .two > div:has([data-testid="intro-panel"]) {
+#app :is(.two, .three) > header,
+#app :is(.two, .three) > div:has(#side),
+#app :is(.two, .three) > div:has(#main),
+#app :is(.two, .three) > div:has([data-testid="intro-panel"]):not(:has(> [data-testid="drawer-left"])) {
   background: var(--wag-glass) !important;
   -webkit-backdrop-filter: blur(28px) saturate(150%);
   backdrop-filter: blur(28px) saturate(150%);
@@ -42,19 +59,19 @@ html:not([data-frost-off~="waGlass"]) {
   height: calc(100% - var(--wag-gap) * 2) !important;
   margin: var(--wag-gap) 0 var(--wag-gap) var(--wag-gap) !important;
 }
-#app .two > header { background: rgb(255 255 255 / 0.04) !important; }
-#app .two > div:has(#main),
-#app .two > div:has([data-testid="intro-panel"]) {
+#app :is(.two, .three) > header { background: rgb(255 255 255 / 0.04) !important; }
+#app :is(.two, .three) > div:has(#main),
+#app :is(.two, .three) > div:has([data-testid="intro-panel"]):not(:has(> [data-testid="drawer-left"])) {
   margin-right: var(--wag-gap) !important;
   background: rgb(255 255 255 / 0.035) !important;
 }
 
 /* Inside the cards everything is see-through. */
-#app .two > header > div,
+#app :is(.two, .three) > header > div,
 [data-testid="navbar-primary-section"], [data-testid="navbar-primary-section"] > div,
 [data-testid="navbar-footer-section"], [data-testid="navbar-footer-section"] > div,
-#app .two > div:has(#side) > header,
-#app .two > div:has(#side) > header > header,
+#app :is(.two, .three) > div:has(#side) > header,
+#app :is(.two, .three) > div:has(#side) > header > header,
 #side, #side > div, #pane-side,
 [data-testid="chat-list-search-container"],
 [data-testid="chat_list_filters_row"],
@@ -101,7 +118,7 @@ html:not([data-frost-off~="waGlass"]) {
 [data-testid^="drawer-"] { border: 0 !important; }
 
 /* Breathing room at the top of the icon rail. */
-#app .two > header { padding-top: 8px !important; }
+#app :is(.two, .three) > header { padding-top: 8px !important; }
 
 /* Current chat list markup: grid > row > gridcell > [aria-selected] > div. */
 #pane-side [role="gridcell"] > div[aria-selected] > div { background-color: transparent !important; border-radius: 14px !important; }
@@ -127,7 +144,7 @@ html:not([data-frost-off~="waGlass"]) {
 }
 
 /* "Get WhatsApp for Windows" strip at the bottom of the chat list. */
-.two > div:has(#side) div[role="button"] > div > div > div { background-color: rgb(255 255 255 / 0.04) !important; }
+:is(.two, .three) > div:has(#side) div[role="button"] > div > div > div { background-color: rgb(255 255 255 / 0.04) !important; }
 
 /* Custom wallpaper (set by wa-glass.js); falls back to the aurora gradient above. */
 [data-testid="wa-web-main-screen"][data-testid] {
@@ -172,46 +189,47 @@ html:not([data-frost-off~="waGlass"]) {
 }
 
 /* Rail badges: their cut-out ring used WhatsApp's own panel color. */
-#app .two > header span { border-color: transparent !important; }
+#app :is(.two, .three) > header span { border-color: transparent !important; }
 
 /* Performance: no live blur on the big panes (the wallpaper behind them is
    already smooth, so the blur was invisible but re-rendered on every scroll).
    Custom photos get a slightly stronger tint instead. */
-#app .two > header,
-#app .two > div:has(#side),
-#app .two > div:has(#main),
-#app .two > div:has([data-testid="intro-panel"]) {
+#app :is(.two, .three) > header,
+#app :is(.two, .three) > div:has(#side),
+#app :is(.two, .three) > div:has(#main),
+#app :is(.two, .three) > div:has([data-testid="intro-panel"]):not(:has(> [data-testid="drawer-left"])) {
   -webkit-backdrop-filter: none !important;
   backdrop-filter: none !important;
 }
-&[style*="--wag-wall: linear-gradient(rgb(0 0 0"] #app .two > div:has(#side),
-&[style*="--wag-wall: linear-gradient(rgb(0 0 0"] #app .two > div:has(#main) {
+&[style*="--wag-wall: linear-gradient(rgb(0 0 0"] #app :is(.two, .three) > div:has(#side),
+&[style*="--wag-wall: linear-gradient(rgb(0 0 0"] #app :is(.two, .three) > div:has(#main),
+&[style*="--wag-wall: linear-gradient(rgb(0 0 0"] #app :is(.two, .three) > div:has([data-testid="intro-panel"]):not(:has(> [data-testid="drawer-left"])) {
   background: rgb(10 10 10 / 0.55) !important;
 }
 
 /* Blur kept on the main pane only (where the wallpaper is most visible). */
-#app .two > div:has(#main),
-#app .two > div:has([data-testid="intro-panel"]) {
+#app :is(.two, .three) > div:has(#main),
+#app :is(.two, .three) > div:has([data-testid="intro-panel"]):not(:has(> [data-testid="drawer-left"])) {
   -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
   backdrop-filter: blur(24px) saturate(140%) !important;
 }
 
 /* Blur on the chat list too (the rail stays flat). */
-#app .two > div:has(#side) {
+#app :is(.two, .three) > div:has(#side) {
   -webkit-backdrop-filter: blur(24px) saturate(140%) !important;
   backdrop-filter: blur(24px) saturate(140%) !important;
 }
 
 /* Icon rail as a compact dock (Figma 379:1117 C): one pill that hugs its icons, centered on the side, with the
    footer icons (wallpaper, media, profile) right under the main ones behind a short divider. */
-#app .two > header {
+#app :is(.two, .three) > header {
   height: auto !important; max-height: calc(100% - var(--wag-gap) * 2) !important;
   align-self: center !important; margin-top: auto !important; margin-bottom: auto !important;
   border-radius: 999px !important; padding: 14px 0 8px !important;
   background: rgb(20 23 43 / 0.85) !important;
   overflow: visible !important; /* unread badges poke out of the pill */
 }
-#app .two > header > div { height: auto !important; }
+#app :is(.two, .three) > header > div { height: auto !important; }
 [data-testid="navbar-primary-section"] { flex: none !important; height: auto !important; }
 [data-testid="navbar-footer-section"] {
   margin-top: 6px !important; padding-top: 8px !important; position: relative;
@@ -221,25 +239,92 @@ html:not([data-frost-off~="waGlass"]) {
   background: rgb(255 255 255 / 0.12);
 }
 /* Every icon on the dock's center line, and one divider only (before the footer group). */
-#app .two > header [data-testid^="navbar-"] > div { align-items: center !important; }
-#app .two > header hr { display: none !important; }
+#app :is(.two, .three) > header [data-testid^="navbar-"] > div { align-items: center !important; }
+#app :is(.two, .three) > header hr { display: none !important; }
 
-/* WhatsApp now renders the intro and its drawers (profile, settings) inside one absolute overlay with no z-index,
-   so each drawer interleaves with the chat list by its own z-index. A backdrop-filter on that overlay makes it a
-   stacking context and traps the profile drawer under the list: keep it flat. */
-#app .two > div:has(> [data-testid="drawer-left"]) {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
+/* Side panels (drawers). WhatsApp mounts every one of them in three persistent slots: drawer-left (Status, Channels,
+   Communities, Settings and its pages, new chat, archived), drawer-middle (the empty state / intro) and drawer-right
+   (contact info, in-chat search). The slots exist before any content does, so everything here keys off the slots and
+   not off a drawer's own test id: the glass is in place from the first frame of a slide, and a page WhatsApp adds
+   later is covered without a new rule.
+   1) WhatsApp paints its panels with a handful of surface tokens (#161717 / #1d1f1f): clearing them inside the slots
+      makes every nested header, group and cell see-through, with no gray flash while a panel slides in or out. */
+[data-testid="drawer-left"], [data-testid="drawer-middle"], [data-testid="drawer-right"] {
+  --WDS-surface-default: transparent;
+  --WDS-surface-elevated-default: transparent;
+  --WDS-surface-emphasized: transparent;
+  --WDS-background-wash-plain: transparent;
+  --WDS-background-wash-inset: transparent;
+  --WDS-background-elevated-wash-plain: transparent;
+  --WDS-background-elevated-wash-inset: transparent;
+  --WDS-systems-chat-surface-tray: transparent;
+  --WDS-components-surface-nav-bar: transparent;
+  --app-background: transparent;
+  --panel-background: transparent;
+  --navbar-background: transparent;
 }
+/* 2) The slot's own absolute fill layer becomes the glass card, once it holds a panel (a header). The left card
+      starts right of the dock and ends where the chat list card ends; the right one mirrors the conversation card. */
+[data-testid="drawer-left"] > div > span:has(header),
+[data-testid="drawer-right"] > span:has(header) {
+  background: rgb(18 20 38 / 0.9) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--wag-line) !important; border-radius: 20px !important; box-sizing: border-box !important;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25) !important; overflow: hidden !important;
+  width: auto !important; height: auto !important;
+}
+[data-testid="drawer-left"] { overflow: visible !important; --wag-dr: calc(var(--wag-gap) * -2); }
+[data-testid="drawer-left"] > div > span:has(header) { inset: var(--wag-gap) var(--wag-dr) var(--wag-gap) calc(var(--wag-gap) * 2) !important; }
+[data-testid="drawer-right"] > span:has(header) { inset: var(--wag-gap) var(--wag-gap) var(--wag-gap) 0 !important; }
+/* The empty state / intro pane (no chat mounted) is the conversation card's twin. */
+[data-testid="drawer-middle"] > div > span:has([data-testid="intro-panel"], [data-testid="empty-state-drawer"]) {
+  background: rgb(255 255 255 / 0.035) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--wag-line) !important; border-radius: 20px !important; box-sizing: border-box !important;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.25) !important; overflow: hidden !important;
+  width: auto !important; height: auto !important;
+  inset: var(--wag-gap) var(--wag-gap) var(--wag-gap) calc(var(--wag-gap) * 3) !important;
+}
+[data-testid="drawer-middle"] [data-testid="empty-state-drawer"] { background: transparent !important; }
+[data-testid="empty-state-drawer"] button { border-radius: 999px !important; background-color: rgb(255 255 255 / 0.08) !important; border: 0 !important; }
+[data-testid="empty-state-drawer"] button:hover { background-color: rgb(255 255 255 / 0.14) !important; }
+/* Icon tiles (Status "Text status" / "Photo and video": icon circle above a label) keep only their own circle;
+   a pill on the whole button would draw a second blob behind it. */
+[data-testid="empty-state-drawer"] button:has(> div > div + div svg, > div > div svg ~ *, > div > div:first-child svg):has(> div > div + div) { background-color: transparent !important; }
+[data-testid="empty-state-drawer"] button:has(> div > div + div):hover > div > div:first-child { background-color: rgb(255 255 255 / 0.16) !important; }
+/* The chat list card would show through a translucent drawer: it sits out while one is open. */
+#app :is(.two, .three):has([data-testid="drawer-left"] > div > span header) > div:has(#side) { visibility: hidden; }
+/* Round header buttons (back, close, new) and muted section labels, the same in every panel. */
+:is([data-testid="drawer-left"], [data-testid="drawer-right"]) header button {
+  border-radius: 999px !important; background-color: rgb(255 255 255 / 0.08) !important; overflow: hidden;
+}
+:is([data-testid="drawer-left"], [data-testid="drawer-right"]) header button:hover { background-color: rgb(255 255 255 / 0.14) !important; }
+:is([data-testid="drawer-left"], [data-testid="drawer-right"]) header h2 span { font-size: 19px !important; font-weight: 600 !important; }
+[data-testid="drawer-left"] [data-testid="section-header"] span,
+[data-testid="newsletter-recommended-unit"] h2 span {
+  font-size: 11px !important; font-weight: 500 !important; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(255 255 255 / 0.5) !important;
+}
+/* Search pill and list rows in the drawers, like the chat list: pill at 0.08, transparent rows with a soft hover. */
+[data-testid="drawer-left"] [data-testid="chat-list-search-container"] > div > div { background-color: rgb(255 255 255 / 0.08) !important; border-radius: 999px !important; }
+[data-testid="drawer-left"] [data-testid="chat-list-search-container"] :is(input, [contenteditable]) { background-color: transparent !important; }
+[data-testid="drawer-left"] [role="listitem"] [role="button"],
+[data-testid="drawer-left"] [data-testid="cell-frame-container"] { background-color: transparent !important; border-radius: 14px !important; }
+[data-testid="drawer-left"] [role="listitem"] [role="button"]:hover,
+[data-testid="drawer-left"] [role="listitem"] [role="button"]:hover [data-testid="cell-frame-container"] { background-color: rgb(255 255 255 / 0.06) !important; }
+/* Channels: "Follow" pills and the bottom buttons ("Discover more", "Create channel") as subtle pills. */
+[data-testid="newsletter-drawer"] :where(button:not([data-testid]):not(header button)) {
+  border-radius: 999px !important; background-color: rgb(255 255 255 / 0.08) !important; border: 0 !important; color: #fff;
+}
+[data-testid="newsletter-drawer"] [data-testid="newsletter-recommended-item"] button { background-color: rgb(31 170 96 / 0.2) !important; }
+[data-testid="newsletter-drawer"] :where(button:not([data-testid]):not(header button)):hover { background-color: rgb(255 255 255 / 0.14) !important; }
+[data-testid="newsletter-drawer"] [data-testid="newsletter-recommended-item"] button:hover { background-color: rgb(31 170 96 / 0.32) !important; }
 
 /* Settings ("You" drawer), Figma 141 B: a glass card over the wallpaper, the profile as the hero, and the
    sections as small glass groups (You: profile, account, privacy / App: chats, notifications, shortcuts /
    Support: help, log out). Rows are matched by WhatsApp's own data-testids. */
 [data-testid="me-tab-drawer"] {
-  background: rgb(18 20 38 / 0.9) !important;
-  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
-  border: 1px solid var(--wag-line) !important; border-radius: 20px !important; box-sizing: border-box !important;
-  height: calc(100% - var(--wag-gap) * 2) !important; margin: var(--wag-gap) 0 var(--wag-gap) var(--wag-gap) !important;
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important;
+  position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important;
   overflow: hidden !important;
 }
 [data-testid="me-tab-drawer"] :is(header, div, button) { background-color: transparent !important; }
@@ -264,16 +349,99 @@ html:not([data-frost-off~="waGlass"]) {
 [data-testid="me-tab-drawer"] [data-testid="li-logout"] [data-testid="cell-frame-container"] > div > div:first-child > div { background-color: rgb(255 92 122 / 0.18) !important; }
 [data-testid="me-tab-drawer"] [data-testid="li-logout"] + div { display: none !important; }
 
+/* Status, Figma 145 B (story strip): the drawer is a glass card in the chat list's place, so the dock stays
+   fully visible (the drawer column starts under the dock, hence the double gap). The story strip on top is built by
+   wa-glass.js; everything below it is WhatsApp's own list, restyled as rows. */
+[data-testid="status-drawer"] {
+  position: absolute !important; inset: 0 !important; width: auto !important; height: auto !important; margin: 0 !important;
+  background: transparent !important; border: 0 !important; border-radius: 0 !important; box-shadow: none !important; overflow: hidden !important;
+}
+[data-testid="status-drawer"] > header,
+[data-testid="status-list-drawer"],
+[data-testid="status-list-file-drop-zone"] > div:has(> [data-testid="status-header"]) { background-color: transparent !important; }
+[data-testid="status-drawer"] > header { border-bottom: 0 !important; }
+
+/* The story strip: "My status" first, then the newest statuses; a native click is forwarded by wa-glass.js. */
+.wag-stories {
+  flex: none; display: flex; gap: 14px; align-items: flex-start; box-sizing: border-box; width: 100%;
+  position: relative; z-index: 1; padding: 10px 18px 16px; overflow-x: auto; overflow-y: hidden; scrollbar-width: none;
+  border-bottom: 1px solid var(--wag-line);
+}
+.wag-stories::-webkit-scrollbar { display: none; }
+.wag-st {
+  flex: none; width: 64px; display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 0;
+  border: 0; background: transparent; color: inherit; font: inherit; cursor: pointer;
+}
+.wag-st-av { position: relative; width: 64px; height: 64px; display: grid; place-items: center; }
+.wag-st-av > * { pointer-events: none; }
+/* WhatsApp's ring box is 68x64 with a 48px ring and a 40px avatar: scale to a 64px ring; "My status" is a 40px avatar scaled to 56px. */
+.wag-st-thumb { position: absolute !important; left: 50% !important; top: 50% !important; margin: 0 !important; transform: translate(-50%, -50%) scale(1.3334) !important; }
+.wag-st-me .wag-st-thumb { transform: translate(-50%, -50%) scale(1.4) !important; }
+.wag-st-name {
+  display: block; max-width: 64px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  font-size: 11px; line-height: 14px; color: rgb(255 255 255 / 0.72);
+}
+.wag-st:hover .wag-st-name, .wag-st:focus-visible .wag-st-name { color: #fff; }
+.wag-st:focus-visible { outline: 2px solid rgb(124 140 255 / 0.7); outline-offset: 2px; border-radius: 12px; }
+/* "My status" lives in the strip, so the native row goes. */
+.wag-stories ~ div:has(> [data-testid="status-header"]) { display: none !important; }
+
+/* The "Recent" slot is 72px with its label at the bottom: pull the list up under the strip so the label sits right below the divider. */
+[data-testid="status-list-drawer"]:has([data-testid="list-item-0"] [data-testid="section-header"]) { margin-top: -34px; }
+/* "RECENT": a small muted label under the divider. The list is absolutely positioned in 72px slots, so rows are
+   inset inside their slot (64px tall + 4px margin = 8px between rows). */
+[data-testid="status-drawer"] [data-testid="section-header"] {
+  display: flex; align-items: flex-end; box-sizing: border-box; padding: 0 18px 6px;
+}
+[data-testid="status-drawer"] [data-testid="section-header"] span {
+  font-size: 11px !important; font-weight: 500 !important; letter-spacing: 0.08em; text-transform: uppercase; color: rgb(255 255 255 / 0.5) !important;
+}
+[data-testid="status-drawer"] [data-testid="status-row-cell"] {
+  box-sizing: border-box; height: 64px !important; margin: 4px 0 !important; align-items: center;
+  background-color: transparent !important; border-radius: 14px !important; overflow: hidden;
+}
+[data-testid="status-drawer"] [data-testid="status-row-cell"]:is(:hover, :focus-visible) { background-color: rgb(255 255 255 / 0.06) !important; }
+[data-testid="status-drawer"] [data-testid="status-row-cell"] [data-testid="cell-frame-title"] span { font-size: 14px !important; font-weight: 600 !important; }
+[data-testid="status-drawer"] [data-testid="status-row-cell"] [data-testid="cell-frame-secondary"],
+[data-testid="status-drawer"] [data-testid="status-row-cell"] [data-testid="cell-frame-secondary"] * { font-size: 12px !important; color: rgb(255 255 255 / 0.55) !important; }
+
+/* Menus, popovers and dialogs: the same glass, anchored where WhatsApp puts them. */
+[role="menu"] > div:first-child {
+  background: rgb(18 20 38 / 0.94) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--wag-line) !important; box-shadow: 0 16px 40px rgb(0 0 0 / 0.4) !important;
+  border-radius: 16px !important;
+}
+[role="menu"] [role="menuitem"]:hover, [role="menu"] [role="menuitem"]:focus-visible { background-color: rgb(255 255 255 / 0.08) !important; }
+[data-testid="confirm-popup"] {
+  background: rgb(18 20 38 / 0.94) !important;
+  -webkit-backdrop-filter: blur(24px) saturate(140%); backdrop-filter: blur(24px) saturate(140%);
+  border: 1px solid var(--wag-line) !important; border-radius: 20px !important; box-shadow: 0 24px 60px rgb(0 0 0 / 0.5) !important;
+}
+[data-testid="confirm-popup"] :is(div, header, footer):not([role="button"]) { background-color: transparent !important; }
+
 /* Narrow (split view): one pane at a time, like the phone app. The chat list with its rail, or the open chat
    across the whole width with a back button (wa-glass.js) that closes it. */
 @media (max-width: 760px) {
   /* WhatsApp pins the shell to a 748px minimum and lets it overflow; one pane fits any width. */
-  #app .two { min-width: 0 !important; width: 100% !important; }
-  #app .two:has(#main) > header,
-  #app .two:has(#main) > div:has(#side),
-  #app .two:not(:has(#main)) > div:has([data-testid="intro-panel"]) { display: none !important; }
-  #app .two:has(#main) > div:has(#main) { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; margin-left: var(--wag-gap) !important; }
-  #app .two:not(:has(#main)) > div:has(#side) { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; margin-right: var(--wag-gap) !important; }
+  #app :is(.two, .three) { min-width: 0 !important; width: 100% !important; }
+  #app :is(.two, .three):has(#main) > header,
+  #app :is(.two, .three):has(#main) > div:has(#side),
+  #app :is(.two, .three):not(:has(#main)) > div:has([data-testid="intro-panel"]):not(:has(> [data-testid="drawer-left"])) { display: none !important; }
+  /* The info drawer (.three) wins over the chat in one-pane mode. */
+  #app .three > div:has(#main) { display: none !important; }
+  #app .three > header, #app .three > div:has(#side) { display: none !important; }
+  #app :is(.two, .three):has(#main) > div:has(#main) { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; margin-left: var(--wag-gap) !important; }
+  #app :is(.two, .three):not(:has(#main)) > div:has(#side) { flex: 1 1 0 !important; min-width: 0 !important; width: auto !important; max-width: none !important; margin-right: var(--wag-gap) !important; }
+}
+/* Narrow drawers: no empty-state pane beside them (while a status is being viewed that pane holds the viewer, so it
+   stays), and the card fills from the dock's right edge to the window edge, one gap on each side. */
+@media (max-width: 760px) {
+  [data-testid="drawer-middle"]:has([data-testid="intro-panel"], [data-testid="empty-state-drawer"]) { display: none !important; }
+  [data-testid="drawer-left"]:has(header) { flex: 1 1 0 !important; min-width: 0 !important; max-width: none !important; width: auto !important; }
+  [data-testid="drawer-left"] { --wag-dr: var(--wag-gap); }
+  [data-testid="drawer-right"]:has(header) { flex: 1 1 0 !important; min-width: 0 !important; max-width: none !important; width: auto !important; }
+  [data-testid="drawer-right"] > span:has(header) { left: var(--wag-gap) !important; }
 }
 .wag-back { display: none; }
 @media (max-width: 760px) {

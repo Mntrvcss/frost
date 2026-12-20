@@ -19,7 +19,11 @@
     { id: 'x', title: 'X', sub: 'Navigation and trends',
       icon: '<path d="M4 3h4.7L21 21h-4.7ZM20 3l-6.8 7.6M10.8 13.4 4 21"/>', rows: [
       ['xDock', 'Use an icon-only sidebar and a round Post button'],
-      ['xTabsTrends', 'Group tabs and show one trends panel'] ] },
+      ['xTabsTrends', 'Group tabs and show one trends panel'],
+      ['xGlass', 'Use glass menus, dialogs and popovers'] ] },
+    { id: 'twitch', title: 'Twitch', sub: 'Appearance',
+      icon: '<path d="M4 3h17v11l-5 5h-4l-3 3v-3H4Z"/><path d="M16 8v4M11 8v4"/>', rows: [
+      ['twitchGlass', 'Use a glass frame for the top bar, sidebar and chat'] ] },
     { id: 'soundEnabled', title: 'Sound', sub: 'Adjust the volume of individual tabs',
       icon: '<path d="M5 8v8M12 3v18M19 6v12" stroke-width="2.3"/>', rows: [
       ['soundBoost', 'Allow volume above 100%'] ] },
@@ -29,6 +33,8 @@
     { id: 'aiEnabled', title: 'AI', sub: 'Use the side panel and Ask AI with your account on the provider’s website',
       icon: '<path d="M10 3q1 8 8 10-7 1-8 9-2-8-8-9 7-2 8-10ZM19 2v6m-3-3h6"/>', rows: [
       ['aiPill', 'Show tools when selecting text', 'Ask AI, Explain, Summarize, Translate and Copy'] ] },
+    { id: 'earlyDark', title: 'Dark first paint', sub: 'Dark pages start dark instead of flashing white while they load',
+      icon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/>', rows: [] },
   ];
   let st = {};
   const $ = (t, c, txt) => { const e = document.createElement(t); if (c) e.className = c; if (txt) e.textContent = txt; return e; };
@@ -68,8 +74,8 @@
     twist.innerHTML = CHEV;
     const setOpen = on => { on ? open.add(g.id) : open.delete(g.id); subs.hidden = !on; twist.setAttribute('aria-expanded', String(on)); box.classList.toggle('open', on); };
     twist.addEventListener('click', () => setOpen(!open.has(g.id)));
-    t.addEventListener('click', () => setOpen(!open.has(g.id)));
-    head.append(ic, t, twist, toggle);
+    if (g.rows.length) t.addEventListener('click', () => setOpen(!open.has(g.id)));
+    if (g.rows.length) head.append(ic, t, twist, toggle); else head.append(ic, t, toggle);
     box.appendChild(head);
     for (const [k, title, sub] of g.rows) {
       const r = $('label', 'row sub'); r.dataset.key = k;

@@ -30,6 +30,9 @@ html:not([data-fh-gm="off"]):not([data-fh-gm="probe"]):not([data-frost-off~="gma
 
   & body { background: var(--fh-gm-bg) !important; color: var(--fh-gm-text); }
 
+  /* First-load screen: #loading is a full-viewport white layer (logo + progress) shown until the inbox renders. Same dark as the page. */
+  & #loading { background: var(--fh-gm-bg) !important; color: var(--fh-gm-text2); }
+
   /* Page chrome: .nH is Gmail's generic layout wrapper, .aeN the sidebar column. */
   & .nH, & .aeN, & [role="navigation"], & [role="banner"] { background-color: transparent; color: var(--fh-gm-text); }
   & [role="banner"] { border-color: transparent; }

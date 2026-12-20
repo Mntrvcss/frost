@@ -1,9 +1,10 @@
 html:not([data-frost-off~="xDock"]) {
 /* X "Quiet dock" (Figma 111:351 D). */
 
-/* Left column: X's own collapsed (icon-only) sidebar mode. */
-.ocw-x-left { --x-sidebar-expanded: 0 !important; }
-.ocw-x-dock {
+/* Left column: X's own collapsed (icon-only) sidebar mode. The dock and its column are matched
+   structurally with :has() so they are styled from the first paint, with no JS tagging. */
+:has(> .sticky nav[aria-label="Primary"]) { --x-sidebar-expanded: 0 !important; }
+.sticky:has(nav[aria-label="Primary"]) {
   top: calc(50vh - 260px) !important;
   height: auto !important;
   width: 64px !important;
@@ -17,26 +18,27 @@ html:not([data-frost-off~="xDock"]) {
   -webkit-backdrop-filter: blur(20px);
   backdrop-filter: blur(20px);
 }
-.ocw-x-dock > * { width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; justify-content: center !important; align-items: center !important; }
-.ocw-x-dock > div:first-child { height: 52px !important; }
-.ocw-x-dock > div:first-child > a { margin: 0 !important; }
-.ocw-x-dock [class*="container-type"] { container-type: normal !important; flex: none !important; min-height: 0 !important; }
-.ocw-x-dock nav[aria-label="Primary"] { align-items: center !important; overflow: visible !important; -webkit-mask: none !important; mask: none !important; padding: 0 !important; gap: 2px; }
-.ocw-x-dock nav[aria-label="Primary"] > a,
-.ocw-x-dock nav[aria-label="Primary"] > button { width: 44px !important; height: 44px !important; justify-content: center !important; margin: 0 !important; }
-.ocw-x-dock nav[aria-label="Primary"] > :is(a, button) > span { padding: 8px !important; border-radius: 14px !important; }
-.ocw-x-dock nav[aria-label="Primary"] svg { width: 22px !important; height: 22px !important; }
-.ocw-x-dock nav[aria-label="Primary"] > :is(a, button):not([aria-current="page"]) svg { opacity: 0.62; transition: opacity 0.15s ease; }
-.ocw-x-dock nav[aria-label="Primary"] > :is(a, button):hover svg { opacity: 1; }
-.ocw-x-dock nav[aria-label="Primary"] > a[aria-current="page"] > span { background: rgb(255 255 255 / 0.1) !important; }
+.sticky:has(nav[aria-label="Primary"]) > * { width: 100% !important; padding-left: 0 !important; padding-right: 0 !important; justify-content: center !important; align-items: center !important; }
+/* The logo wrapper is a div on /home but an h1 on every other route: match both so it never changes size or margin. */
+.sticky:has(nav[aria-label="Primary"]) > :first-child { height: 52px !important; }
+.sticky:has(nav[aria-label="Primary"]) > :first-child > a { margin: 0 !important; }
+.sticky:has(nav[aria-label="Primary"]) [class*="container-type"] { container-type: normal !important; flex: none !important; min-height: 0 !important; }
+.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] { align-items: center !important; overflow: visible !important; -webkit-mask: none !important; mask: none !important; padding: 0 !important; gap: 2px; }
+.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > a,
+.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > button { width: 44px !important; height: 44px !important; justify-content: center !important; margin: 0 !important; }
+.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > :is(a, button) > span { padding: 8px !important; border-radius: 14px !important; }
+.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] svg { width: 22px !important; height: 22px !important; }
+.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > :is(a, button):not([aria-current="page"]) svg { opacity: 0.62; transition: opacity 0.15s ease; }
+.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > :is(a, button):hover svg { opacity: 1; }
+.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > a[aria-current="page"] > span { background: rgb(255 255 255 / 0.1) !important; }
 /* Trimmed dock: Home, Explore, Notifications, Chat, Profile, More. */
-.ocw-x-dock nav[aria-label="Primary"] > a:is([aria-label="Calls"], [aria-label="Grok"], [aria-label="History"], [aria-label="Creator Studio"], [aria-label="Articles"], [data-testid="premium-signup-tab"]) { display: none !important; }
+.sticky:has(nav[aria-label="Primary"]) nav[aria-label="Primary"] > a:is([aria-label="Calls"], [aria-label="Grok"], [aria-label="History"], [aria-label="Creator Studio"], [aria-label="Articles"], [data-testid="premium-signup-tab"]) { display: none !important; }
 /* Post: white circle with the compose icon. */
-.ocw-x-dock div:has(> #sidebar-compose-post) { padding: 10px 0 4px !important; display: flex !important; justify-content: center !important; }
+.sticky:has(nav[aria-label="Primary"]) div:has(> #sidebar-compose-post) { padding: 10px 0 4px !important; display: flex !important; justify-content: center !important; }
 #sidebar-compose-post { width: 44px !important; height: 44px !important; min-width: 0 !important; padding: 0 !important; border-radius: 50% !important; justify-content: center !important; box-shadow: 0 6px 18px rgb(0 0 0 / 0.35); }
 /* Account: avatar only. */
-.ocw-x-dock button[aria-label="Account menu"] { width: 44px !important; height: 44px !important; padding: 2px !important; margin: 4px auto 0 !important; justify-content: center !important; border-radius: 50% !important; }
-.ocw-x-dock button[aria-label="Account menu"] > :not(:first-child) { display: none !important; }
+.sticky:has(nav[aria-label="Primary"]) button[aria-label="Account menu"] { width: 44px !important; height: 44px !important; padding: 2px !important; margin: 4px auto 0 !important; justify-content: center !important; border-radius: 50% !important; }
+.sticky:has(nav[aria-label="Primary"]) button[aria-label="Account menu"] > :not(:first-child) { display: none !important; }
 
 }
 html:not([data-frost-off~="xTabsTrends"]) {
@@ -56,6 +58,8 @@ main header div:has(> [role="tablist"]) { border-bottom-color: rgb(255 255 255 /
 
 /* Right column: search pill + one trends panel. */
 aside form[role="search"] [data-slot="xds-combobox-input-group"] { background: rgb(255 255 255 / 0.045) !important; border-color: rgb(255 255 255 / 0.07) !important; }
+/* Cards not yet classified by x-glass.js stay invisible, so a native card never flashes before it is hidden or restyled. */
+aside section:not([data-ocw-x]):not(section section) { visibility: hidden !important; }
 aside section[data-ocw-x="hide"] { display: none !important; }
 aside section[data-ocw-x="keep"] {
   border-radius: 22px !important;
@@ -64,8 +68,12 @@ aside section[data-ocw-x="keep"] {
   box-shadow: 0 18px 40px rgb(0 0 0 / 0.45), inset 0 1px 0 rgb(255 255 255 / 0.06);
 }
 aside nav[aria-label="Footer"] { opacity: 0.5; }
-main header [role="tablist"] { flex: 0 0 auto !important; }
-main header div:has(> [role="tablist"]) { justify-content: center !important; }
+/* Tab bar stays inside its column: it shrinks and scrolls sideways (scrollbar hidden) when X adds pinned
+   feeds, and the "+" button next to it never shrinks. */
+main header [role="tablist"] { flex: 0 1 auto !important; min-width: 0 !important; max-width: calc(100% - 56px) !important; overflow-x: auto !important; scrollbar-width: none; overscroll-behavior-x: contain; }
+main header [role="tablist"]::-webkit-scrollbar { display: none; }
+main header div:has(> [role="tablist"]) { justify-content: center !important; min-width: 0; max-width: 100%; overflow: clip; }
+main header div:has(> [role="tablist"]) > :not([role="tablist"]) { flex: none !important; }
 #sidebar-compose-post .text-headline2 { display: none !important; }
 #sidebar-compose-post > span, #sidebar-compose-post span:has(> svg) { opacity: 1 !important; }
 aside section[data-ocw-x="keep"] { border: 1px solid rgb(255 255 255 / 0.07) !important; }
@@ -77,7 +85,7 @@ html:not([data-frost-off~="xDock"]) {
 
 /* X draws squircle corners (corner-shape: superellipse); our glass surfaces want true round pills. */
 main header [role="tablist"], main header [role="tablist"] > button,
-.ocw-x-dock, .ocw-x-dock *, #sidebar-compose-post,
+.sticky:has(nav[aria-label="Primary"]), .sticky:has(nav[aria-label="Primary"]) *, #sidebar-compose-post,
 aside form[role="search"] *, aside section[data-ocw-x] { corner-shape: round !important; }
 
 /* No lines: X dividers and column borders off; spacing separates posts. */
@@ -99,4 +107,45 @@ aside section[data-ocw-x="keep"] > div:first-child { min-height: 0 !important; p
 aside section[data-ocw-x="keep"] [role="link"] { padding: 0 !important; margin: 0 14px 0 16px !important; position: relative; }
 aside section[data-ocw-x="keep"] [role="link"] > div { padding: 10px 0 !important; }
 aside section[data-ocw-x="keep"] li > div { padding: 0 0 4px !important; }
+}
+
+html:not([data-frost-off~="xGlass"]) {
+/* Glass surfaces, neutral like the search pill (X is pure black, so a navy tint reads as another colour): menus, modals, popovers, toasts, floating buttons.
+   Structural hooks only: roles, data-slot names and X's semantic utility classes (bg-modal), never hashed classes. */
+& { --xg-glass: rgb(12 12 13 / 0.92); --xg-line: rgb(255 255 255 / 0.08); --x-toast-bg: var(--xg-glass); --x-tooltip-bg: var(--xg-glass); }
+
+.bg-modal,
+:is([role="menu"], [role="listbox"], [role="tooltip"]),
+[data-slot="xds-modal-surface"] {
+  background-color: var(--xg-glass) !important;
+  -webkit-backdrop-filter: blur(28px) saturate(150%);
+  backdrop-filter: blur(28px) saturate(150%);
+  border: 1px solid var(--xg-line) !important;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 0.35) !important;
+  corner-shape: round !important;
+}
+:is([role="menu"], [role="listbox"], [data-slot="xds-modal-surface"]) { border-radius: 20px !important; }
+
+/* Rows: transparent, 14px radius, 0.06 hover. */
+:is([role="menu"], [role="listbox"]) :is([role="menuitem"], [role="option"]) { border-radius: 14px !important; corner-shape: round !important; background-color: transparent; }
+:is([role="menu"], [role="listbox"]) :is([role="menuitem"], [role="option"]):is(:hover, [data-highlighted], [data-focus-visible], :focus-visible) { background-color: rgb(255 255 255 / 0.06) !important; }
+
+/* Panes inside a modal (settings detail view) sit on the modal glass instead of stacking a second card. */
+[data-slot="xds-modal-surface"] .bg-modal { background-color: transparent !important; border: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+
+/* Popover shells (search suggestions) own the glass; their inner list must not add a second card. */
+.bg-modal :is([role="menu"], [role="listbox"]) { background-color: transparent !important; border: 0 !important; box-shadow: none !important; -webkit-backdrop-filter: none; backdrop-filter: none; }
+.bg-modal[data-slot$="-content"] { border-radius: 20px !important; }
+
+/* Modal chrome: the sticky header and footer sit on the same glass instead of a solid #141414 slab. */
+[data-slot="xds-modal-header"], [data-slot="xds-modal-footer"] { background-color: transparent !important; }
+/* Explore (Jetfuel) cards and secondary pills hard-code rgb(20 20 20) / rgb(38 38 38) with hashed classes, so
+   no token reaches them. Best effort: if X renames the classes these rules simply stop matching. */
+.jetfuel-style-root :is(.j-1ks5sb11, .j-rzc2fb11) { background-color: var(--xg-glass) !important; border: 1px solid var(--xg-line) !important; border-radius: 20px !important; corner-shape: round !important; -webkit-backdrop-filter: blur(28px) saturate(150%); backdrop-filter: blur(28px) saturate(150%); }
+.jetfuel-style-root button.jtxbkui12 { background-color: rgb(255 255 255 / 0.08) !important; }
+[data-slot="xds-modal-backdrop"] { background-color: rgb(0 0 0 / 0.55) !important; -webkit-backdrop-filter: blur(6px); backdrop-filter: blur(6px); }
+}
+html:not([data-frost-off~="xGlass"]) {
+/* Thin dark scrollbars everywhere on X (the photo viewer's reply column and the page showed the grey classic bar with arrows). */
+&, & * { scrollbar-width: thin; scrollbar-color: rgb(255 255 255 / 0.22) transparent; }
 }

@@ -1,6 +1,23 @@
 // Frost Helper switches arrive as html[data-frost-off="..."] (see frost-flags.js); absent = on.
 const frostIsOff = k => (document.documentElement.getAttribute('data-frost-off') || '').split(' ').includes(k);
 
+// First visit with no cookies: YouTube serves its light page, then its own script sets PREF and reloads
+// (?themeRefresh=1), about 800 ms of white. When no PREF cookie exists yet, set the dark-theme one first (f6=400) so
+// that script finds it and does not need to reload. An existing PREF is never read, merged or changed. Gated by the
+// YouTube switch, read straight from storage because html[data-frost-off] is not published yet at document_start.
+(() => {
+  const has = () => /(?:^|;\s*)PREF=/.test(document.cookie);
+  try {
+    if (has()) return;
+    const C = self.FrostCfg;
+    chrome.storage.local.get(C.KEY).then(r => {
+      if (!C.isOn(r[C.KEY], 'youtube') || has()) return;
+      document.cookie = 'PREF=f6=400; domain=.youtube.com; path=/; max-age=31536000; secure; SameSite=Lax';
+      document.documentElement.setAttribute('dark', ''); // this page was already served light: dark it now instead of reloading
+    }, () => {});
+  } catch { /* cookies or storage unavailable */ }
+})();
+
 // One refresh drives every YouTube polish below. It runs on YouTube's own navigation events, when the
 // playlist panel changes (observer scoped to that panel only), when a switch flips, and on a slow
 // fallback timer that only works on watch pages. There is no document-wide observer.

@@ -147,6 +147,98 @@
   document.addEventListener('click', () => setTimeout(pollBack, 120), true);
   setInterval(pollBack, 1000);
 
+  // Status story strip (Figma 145 B): "My status" plus the newest statuses as a horizontal strip above WhatsApp's own
+  // list. Items are static copies of the native avatars; a click is forwarded to the native row, so WhatsApp does the
+  // real work. Only the status list is observed, and only while the Status drawer is open.
+  const STORIES = 12;
+  const sel = id => `[data-testid="${id}"]`;
+  let drawer = null, strip = null, listObs = null, statusQueued = false, statusSig = '', targets = [];
+  const unmarkClone = node => {
+    node.removeAttribute('data-testid'); node.removeAttribute('id'); node.removeAttribute('tabindex');
+    for (const el of node.querySelectorAll('[data-testid], [id], [tabindex]')) { el.removeAttribute('data-testid'); el.removeAttribute('id'); el.removeAttribute('tabindex'); }
+    return node;
+  };
+  const storyItem = (label, avatar, index, me) => {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = me ? 'wag-st wag-st-me' : 'wag-st'; b.dataset.wagIndex = String(index);
+    b.setAttribute('aria-label', label);
+    const av = document.createElement('span'); av.className = 'wag-st-av';
+    avatar.classList.add('wag-st-thumb'); av.append(avatar);
+    const name = document.createElement('span'); name.className = 'wag-st-name'; name.textContent = label;
+    b.append(av, name);
+    return b;
+  };
+  const buildStrip = () => {
+    if (!drawer?.isConnected) return;
+    const dz = drawer.querySelector(sel('status-list-file-drop-zone'));
+    const list = drawer.querySelector(sel('status-list-drawer'));
+    if (!dz || !list) return;
+    const rows = [...list.querySelectorAll(sel('status-row-cell'))].slice(0, STORIES);
+    const me = dz.querySelector(sel('status-header'));
+    const meAv = me?.querySelector(sel('status-avatar-badge-cutout'))?.parentElement;
+    const items = [];
+    const next = [];
+    if (me && meAv) {
+      const label = me.querySelector(sel('my-status'))?.textContent?.trim() || 'My status';
+      next.push(me);
+      items.push([label, unmarkClone(meAv.cloneNode(true)), true]);
+    }
+    for (const row of rows) {
+      const thumb = row.querySelector(sel('status-thumbnail'));
+      if (!thumb) continue;
+      const label = row.querySelector(sel('cell-frame-title'))?.textContent?.trim() || '';
+      next.push(row);
+      items.push([label, unmarkClone(thumb.cloneNode(true)), false]);
+    }
+    // Rebuild only when something visible changed: hovering and scrolling mutate the list constantly.
+    const sig = items.map(([label, node]) => label + '|' + node.outerHTML.length + '|' + (node.querySelector('img')?.getAttribute('src') || '') + '|' + node.querySelector('svg')?.outerHTML.length).join('\n');
+    if (strip?.isConnected && sig === statusSig && strip.parentElement === dz) return;
+    statusSig = sig; targets = next;
+    if (!strip) {
+      strip = document.createElement('div');
+      strip.className = 'wag-stories';
+      strip.addEventListener('click', e => {
+        const item = e.target.closest('[data-wag-index]');
+        const native = item && targets[Number(item.dataset.wagIndex)];
+        if (native?.isConnected) native.click();
+      });
+    }
+    strip.replaceChildren(...items.map(([label, avatar, isMe], i) => storyItem(label, avatar, i, isMe)));
+    if (strip.parentElement !== dz) dz.prepend(strip);
+  };
+  const syncStatus = () => {
+    const open = document.querySelector(sel('status-drawer'));
+    // WhatsApp re-rendered the panel under us (our strip went with it): hook it again from scratch.
+    if (open === drawer && (!open || !strip || strip.isConnected)) return;
+    listObs?.disconnect(); listObs = null; strip?.remove(); strip = null; statusSig = ''; targets = []; drawer = open;
+    if (!open) return;
+    const list = open.querySelector(sel('status-list-drawer'));
+    if (!list) { drawer = null; return; }
+    buildStrip();
+    listObs = new MutationObserver(() => {
+      if (statusQueued) return; statusQueued = true;
+      setTimeout(() => { statusQueued = false; buildStrip(); }, 250);
+    });
+    listObs.observe(list, { childList: true, subtree: true });
+    // "My status" sits outside the list, but its avatar can change too.
+    const me = open.querySelector(sel('status-header'));
+    if (me) listObs.observe(me, { childList: true, subtree: true, attributes: true, attributeFilter: ['src'] });
+  };
+  document.addEventListener('click', () => { setTimeout(syncStatus, 150); setTimeout(syncStatus, 600); }, true);
+  // The drawer slot is persistent and only gains children when a panel opens: watching it hooks the strip in the same
+  // frame the Status panel mounts, so it never pops in on the next poll. The 1 s poll stays as a safety net (and
+  // re-hooks the slot if WhatsApp rebuilds the shell).
+  let slotObs = null, slotEl = null, slotQueued = false;
+  const hookSlot = () => {
+    const slot = document.querySelector(sel('drawer-left'));
+    if (!slot || slot === slotEl) return;
+    slotObs?.disconnect(); slotEl = slot;
+    slotObs = new MutationObserver(() => { if (slotQueued) return; slotQueued = true; requestAnimationFrame(() => { slotQueued = false; syncStatus(); }); });
+    slotObs.observe(slot, { childList: true, subtree: true });
+  };
+  hookSlot();
+  setInterval(() => { if (!document.hidden) { hookSlot(); syncStatus(); } }, 1000);
+
   // Watch only the rail once it exists; until then, wait for the app shell.
   let railObs = null;
   const hookRail = () => {

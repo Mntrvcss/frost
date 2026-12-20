@@ -259,7 +259,7 @@ html:not(:has(#browser)) {
   background: transparent;
   color: #a0a3ad;
   cursor: default;
-  transition: background-color 140ms ease, color 140ms ease, transform 120ms ease;
+  transition: transform 120ms ease;
   -webkit-app-region: no-drag;
 }
 .ocw-winbtn svg {
@@ -273,11 +273,12 @@ html:not(:has(#browser)) {
 }
 .ocw-winbtn:hover { background-color: rgb(255 255 255 / 0.08); color: #ecedf1; }
 .ocw-winbtn.ocw-window-close:hover { background-color: rgb(242 139 149 / 0.18); color: #f6a5ad; }
+.ocw-winbtn:is(:hover, :focus-visible) { transition: background-color 140ms ease, color 140ms ease, transform 120ms ease; }
 .ocw-winbtn:active { transform: scale(0.94); }
 .ocw-winbtn:focus-visible { outline: 2px solid rgb(169 184 255 / 0.6); outline-offset: 1px; }
 .ocw-g-restore { display: none; }
-body:has(#browser.maximized) .ocw-g-max { display: none; }
-body:has(#browser.maximized) .ocw-g-restore { display: block; }
+:root.ocw-max .ocw-g-max { display: none; }
+:root.ocw-max .ocw-g-restore { display: block; }
 
 /* Top hot zone: the strip above the page, under the hidden bar, brings it back.
    It is no-drag so it gets pointer events; the strip beside it stays draggable. */
@@ -1055,8 +1056,9 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   color: #8a8e99;
   cursor: default;
   -webkit-app-region: no-drag;
-  transition: background-color 120ms ease, color 120ms ease;
 }
+/* Colour fades only on hover/focus so a theme flip does not animate every button. */
+.ocw-ibtn:is(:hover, :focus-visible) { transition: background-color 120ms ease, color 120ms ease; }
 .ocw-ibtn:hover, .ocw-ibtn.ocw-on { color: #c9cbd3; background: rgb(255 255 255 / 0.05); }
 .ocw-ibtn:focus-visible { outline: 2px solid rgb(169 184 255 / 0.6); outline-offset: -2px; }
 .ocw-ibtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
@@ -1071,6 +1073,72 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-dl[data-state="idle"] .ocw-ring-a { stroke: transparent; }
 .ocw-dl[data-ind="true"] .ocw-ring-a { animation: ocw-spin 1s linear infinite; }
 @keyframes ocw-spin { to { transform: rotate(270deg); } }
+
+/* Downloads ring (Frost A and D): mounted only while a download runs and for 4 s after, right before the AI/tools cluster. */
+:root[data-ocw-layout] #browser .mainbar .ocw-dl {
+  /* 28px button, 20px ring: the circle is r=9.1 plus 1.8 stroke in a 28-unit viewBox. */
+  &.ocw-dl { width: 28px !important; min-width: 28px !important; height: 28px !important; margin: 0 1px !important; }
+  &.ocw-dl svg { width: 28px !important; height: 28px !important; }
+  & .ocw-ring-t { stroke: color-mix(in srgb, var(--d-ink) 18%, transparent); }
+  & .ocw-dl-arrow, & .ocw-dl-check { stroke-width: 1.4; }
+}
+:root[data-ocw-layout][data-ocw-scheme="light"] #browser .mainbar .ocw-dl {
+  & .ocw-ring-a { stroke: var(--ocw-ring); }
+  &[data-state="idle"] .ocw-ring-a { stroke: transparent; }
+  &[data-state="done"] .ocw-ring-a, & .ocw-dl-check { stroke: #1b8a5e; }
+}
+@media (max-width: 820px) {
+  :root[data-ocw-layout] #browser .mainbar .ocw-dl.ocw-dl { width: 24px !important; min-width: 24px !important; height: 24px !important; }
+  :root[data-ocw-layout] #browser .mainbar .ocw-dl.ocw-dl svg { width: 24px !important; height: 24px !important; }
+}
+@keyframes ocw-dl-in { from { opacity: 0; transform: scale(0.8); } }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ocw-layout] #browser .mainbar .ocw-dl { animation: ocw-dl-in 150ms ease-out; }
+}
+/* Download-complete bubble: drops from the ring, replaces Vivaldi's native toast. */
+.ocw-dl-bubble {
+  --ocw-arrow-x: 50%;
+  position: fixed; z-index: 80; box-sizing: border-box; width: 280px; max-width: calc(100vw - 16px);
+  display: flex; flex-direction: column; gap: 12px; padding: 14px;
+  border-radius: 16px; background: rgb(18 20 38 / 0.92);
+  -webkit-backdrop-filter: blur(24px) saturate(1.2); backdrop-filter: blur(24px) saturate(1.2);
+  box-shadow: 0 18px 48px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(255 255 255 / 0.07);
+  color: #eef0f5; font: 12px/1.3 var(--og-font, system-ui, sans-serif);
+  transform-origin: var(--ocw-arrow-x) 0; -webkit-app-region: no-drag;
+  &[hidden] { display: none; }
+  /* Arrow pointing at the ring. */
+  &::before {
+    content: ''; position: absolute; top: -5px; left: calc(var(--ocw-arrow-x) - 6px); width: 12px; height: 12px;
+    border-radius: 3px 0 0 0; background: rgb(18 20 38 / 0.96); transform: rotate(45deg);
+  }
+  &.ocw-dlb-noarrow::before { display: none; }
+  & .ocw-dlb-text { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+  & .ocw-dlb-name { font-size: 14px; font-weight: 600; line-height: 1.3; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  & .ocw-dlb-desc { color: #a3a8b8; }
+  & .ocw-dlb-acts { display: flex; align-items: center; gap: 8px; }
+  & button {
+    flex: none; height: 28px; padding: 0 14px; border: 0; border-radius: 999px; cursor: default;
+    font: 600 12px/1 var(--og-font, system-ui, sans-serif); color: #eef0f5; background: rgb(255 255 255 / 0.08);
+    &:hover { background: rgb(255 255 255 / 0.14); }
+    &:focus-visible { outline: 2px solid #a9b8ff; outline-offset: 2px; }
+  }
+  & button.ocw-dlb-open { background: #e8ebff; color: #12142a; &:hover { background: #fff; } }
+  & button.ocw-dlb-more { margin-left: auto; padding: 0 6px; background: transparent; color: #a3a8b8; &:hover { color: #eef0f5; background: transparent; } }
+  & button[hidden] { display: none; }
+}
+:root[data-ocw-scheme="light"] .ocw-dl-bubble {
+  background: rgb(247 248 252 / 0.94); color: #1b1e27;
+  box-shadow: 0 18px 48px rgb(16 22 58 / 0.22), inset 0 0 0 1px rgb(16 22 58 / 0.1);
+  &::before { background: rgb(247 248 252 / 0.98); }
+  & .ocw-dlb-desc { color: #50566a; }
+  & button { color: #1b1e27; background: rgb(16 22 58 / 0.08); &:hover { background: rgb(16 22 58 / 0.14); } &:focus-visible { outline-color: var(--ocw-ring); } }
+  & button.ocw-dlb-open { background: #1b1e27; color: #fff; &:hover { background: #2c3040; } }
+  & button.ocw-dlb-more { background: transparent; color: #50566a; &:hover { color: #1b1e27; background: transparent; } }
+}
+@keyframes ocw-dlb-in { from { opacity: 0; transform: translateY(-8px) scale(0.96); } }
+@media (prefers-reduced-motion: no-preference) { .ocw-dl-bubble:not([hidden]) { animation: ocw-dlb-in 160ms ease-out; } }
+/* Unknown size: without motion, show a fixed partial arc instead of a spinner. */
+@media (prefers-reduced-motion: reduce) { .ocw-dl[data-ind="true"] .ocw-ring-a { animation: none; } }
 
 /* Popovers (downloads, menu): flat, same slab as the bar. */
 .ocw-pop {
@@ -1815,8 +1883,11 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 :root.ocw-page-tinted #browser #header,
 :root.ocw-page-tinted #browser #main {
   background: var(--ocw-page) !important;
-  transition: background-color 0.3s ease;
+  transition: none;
 }
+/* A page-colour change fades on this one layer only; the layers above and below share the colour and snap,
+   so a tab switch does not run several 300 ms fades in lockstep. */
+:root.ocw-page-tinted #browser #main { transition: background-color 0.3s ease; }
 :root.ocw-page-tinted #browser #webview-container { background: var(--ocw-page) !important; }
 /* Light pages: white glass bar with dark text and controls. */
 :root.ocw-light #browser {
@@ -1867,7 +1938,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 :root.ocw-page-tinted #browser .mainbar {
   background: color-mix(in srgb, var(--ocw-page) 91%, white) !important;
   border-color: rgb(255 255 255 / 0.1) !important;
-  transition: background-color 0.3s ease, opacity 180ms ease, transform 180ms ease !important;
+  transition: opacity 180ms ease, transform 180ms ease !important;
 }
 :root.ocw-page-tinted.ocw-light #browser .mainbar {
   background: color-mix(in srgb, var(--ocw-page) 95%, black) !important;
@@ -1950,7 +2021,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-split-head:not(:hover):not(:focus-within) .ocw-sp-name { margin: 0 !important; }
 
 /* Split gutter follows the adaptive page frame color. */
-:root.ocw-page-tinted #webpage-stack > .tiled { background: var(--ocw-page) !important; transition: background-color 0.3s ease; }
+:root.ocw-page-tinted #webpage-stack > .tiled { background: var(--ocw-page) !important; transition: none; }
 
 /* Tab search (Figma 114:351 A): frame-colored panel, New tab + New window row. */
 .ocw-sw-panel { background: var(--ocw-page, #141414) !important; box-shadow: 0 24px 60px rgb(0 0 0 / 0.5), inset 0 0 0 1px rgb(255 255 255 / 0.08), inset 0 1px 0 rgb(255 255 255 / 0.06) !important; border-radius: 18px !important; }
@@ -2656,6 +2727,12 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   place-items: center !important;
   border-radius: 10px !important; background: transparent !important;
   color: var(--og-bar-ic) !important;
+  transition: none !important;
+}
+#browser .mainbar button[data-name="Reload"]:is(:hover, :focus-visible),
+#browser .mainbar button[data-name="Stop"]:is(:hover, :focus-visible),
+#browser .ocw-dots .ocw-grid:is(:hover, :focus-visible),
+#browser .ocw-ibtn:is(:hover, :focus-visible) {
   transition: background-color 100ms ease, color 100ms ease !important;
 }
 #browser .mainbar button[data-name="Back"] svg,
@@ -3355,8 +3432,8 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-ai.ocw-ai-open { visibility: visible; transform: none; transition: transform 0.18s ease; }
 .ocw-ai.ocw-ai-drag { transition: none; }
 :root.ocw-ai-on #browser #webview-container { margin-right: calc(var(--ocw-ai-w, 420px) + 16px) !important; }
-:root.ocw-wfs .ocw-ai, :root:has(#browser.fullscreen) .ocw-ai { visibility: hidden !important; }
-:root.ocw-wfs.ocw-ai-on #browser #webview-container, :root.ocw-ai-on:has(#browser.fullscreen) #browser #webview-container { margin-right: 0 !important; }
+:root.ocw-wfs .ocw-ai, :root.ocw-fs .ocw-ai { visibility: hidden !important; }
+:root.ocw-wfs.ocw-ai-on #browser #webview-container, :root.ocw-ai-on.ocw-fs #browser #webview-container { margin-right: 0 !important; }
 .ocw-ai svg { fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
 .ocw-ai-grip { position: absolute; left: 0; top: 0; bottom: 0; width: 8px; z-index: 4; cursor: ew-resize; }
 .ocw-ai-grip::after { content: ""; position: absolute; left: 2px; top: 50%; width: 3px; height: 36px; margin-top: -18px; border-radius: 2px; background: rgb(255 255 255 / 0); transition: background 0.12s; }
@@ -3588,7 +3665,6 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 :root[data-ocw-layout] #browser .mainbar .ocw-bookmarks[data-saved="true"] { opacity: 1; color: var(--ocw-action) !important; }
 :root[data-ocw-layout] #browser .mainbar .ocw-bookmarks[data-saved="true"] svg { fill: currentColor; }
 :root[data-ocw-layout] #browser .mainbar .ocw-dots .ocw-ai-btn:is(:hover,:focus-visible,.ocw-ai-active) { background: var(--og-bar-hover) !important; color: var(--ocw-action) !important; }
-:root[data-ocw-layout] #browser .mainbar .ocw-dots .ocw-ai-active { box-shadow: inset 0 -2px var(--ocw-action) !important; }
 :root[data-ocw-layout] #browser .mainbar .ocw-dots > :is(.ocw-dot,.ocw-pair) { opacity: .9 !important; filter: none; }
 :root[data-ocw-layout="a"] #browser .mainbar .ocw-dots { margin-left: 6px !important; }
 :root[data-ocw-layout]:not(.ocw-editing) #browser .mainbar .UrlBar-AddressField { max-width: 380px !important; }
@@ -3597,7 +3673,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-layout-page [role="group"] > button[aria-pressed="false"] { color: var(--ocw-soft) !important; background: transparent !important; }
 .ocw-layout-page [role="group"] > button:is(:hover,[aria-pressed="true"]) { color: var(--ocw-ink) !important; background: var(--ocw-selected) !important; }
 .ocw-layout-page [role="group"] > button[aria-pressed="true"] { font-weight: 600; box-shadow: inset 0 0 0 1px var(--ocw-ring) !important; }
-:root[data-ocw-layout]:is(.ocw-wfs,:has(#browser.fullscreen)) .ocw-pop:has(.ocw-library-body) { display: none !important; }
+:root[data-ocw-layout]:is(.ocw-wfs,.ocw-fs) .ocw-pop:has(.ocw-library-body) { display: none !important; }
 @media (max-width: 820px) {
   :root[data-ocw-layout] #browser .mainbar .ocw-dots > :is(.ocw-pair,.ocw-dot),
   :root[data-ocw-layout] #browser .mainbar .ocw-sep { display: none !important; }
@@ -3664,7 +3740,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 }
 @media (max-width: 680px) {
   :root[data-ocw-layout] #browser .mainbar .ocw-dots { display: flex; }
-  :root[data-ocw-layout] #browser .mainbar :is(.ocw-arch,.ocw-all-tabs,.ocw-close-tab,.ocw-dl) { display: none !important; }
+  :root[data-ocw-layout] #browser .mainbar :is(.ocw-arch,.ocw-all-tabs,.ocw-close-tab) { display: none !important; }
 }
 
 /* D 54/55: two separate header targets, flat tabs and anchored footer. */
@@ -3685,6 +3761,31 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   --rail-selected: color-mix(in srgb, var(--rail-text) 10%, var(--rail-base));
   & .ocw-rail-row { margin-bottom: 5px; min-height: 32px; }
   & .ocw-rail-row .ocw-rail-tab { min-width: 0; }
+}
+/* A · Push (Frost 151 A): the Tabs panel slides in and the page really narrows
+   by the panel width. JS walks data-ocw-push: from > in > on, and on > hold > out.
+   Only "on" changes layout; in/out/hold/from move the page with a transform. */
+:root:is([data-ocw-layout="a"],[data-ocw-layout="d"])[data-ocw-push]:not(.ocw-wfs,.ocw-fs) #browser:not(.fullscreen) {
+  & .ocw-rail { border: 0; box-shadow: none; background: var(--ocw-page, #0d0e14) !important; }
+  & #webview-container { border-radius: 10px 0 0 10px !important; }
+}
+:root:is([data-ocw-layout="a"],[data-ocw-layout="d"])[data-ocw-push="on"]:not(.ocw-wfs,.ocw-fs) #browser:not(.fullscreen) #webview-container {
+  margin-left: var(--d-peek-width) !important;
+}
+:root:is([data-ocw-layout="a"],[data-ocw-layout="d"]):is([data-ocw-push="in"],[data-ocw-push="hold"]):not(.ocw-wfs,.ocw-fs) #browser:not(.fullscreen) #webview-container {
+  transform: translateX(var(--d-peek-width));
+}
+:root:is([data-ocw-layout="a"],[data-ocw-layout="d"]):is([data-ocw-push="from"],[data-ocw-push="out"]):not(.ocw-wfs,.ocw-fs) #browser:not(.fullscreen) .ocw-rail {
+  transform: translateX(-100%);
+}
+:root:is([data-ocw-layout="a"],[data-ocw-layout="d"]):is([data-ocw-push="from"],[data-ocw-push="in"],[data-ocw-push="hold"],[data-ocw-push="out"]):not(.ocw-wfs,.ocw-fs) #browser:not(.fullscreen) :is(#webview-container,.ocw-rail) {
+  will-change: transform;
+}
+:root:is([data-ocw-layout="a"],[data-ocw-layout="d"]):is([data-ocw-push="in"],[data-ocw-push="out"]):not(.ocw-wfs,.ocw-fs) #browser:not(.fullscreen) :is(#webview-container,.ocw-rail) {
+  transition: transform 220ms cubic-bezier(0.22, 0.61, 0.36, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  :root:is([data-ocw-layout="a"],[data-ocw-layout="d"])[data-ocw-push] #browser :is(#webview-container,.ocw-rail) { transition: none !important; }
 }
 :root[data-ocw-layout] #browser .ocw-rail {
   & :is(.ocw-rail-head,.ocw-rail-foot) { display: flex; align-items: center; justify-content: space-between; flex: none; height: 40px; }
@@ -3718,8 +3819,8 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .ocw-rail-undo button { text-decoration: underline; }
 }
 :root[data-ocw-layout] #browser .mainbar {
-  & :is(.ocw-ws,.ocw-library,.ocw-close-tab,.ocw-dl,.ocw-shield,.toolbar-extensions),
-  & .ocw-dots > :not(.ocw-ai-btn,.ocw-snd), & .ocw-dots .ocw-ai-btn span { display: none !important; }
+  & :is(.ocw-ws,.ocw-library,.ocw-close-tab,.ocw-shield,.toolbar-extensions),
+  & .ocw-dots > :not(.ocw-ai-btn,.ocw-snd,.ocw-ext), & .ocw-dots .ocw-ai-btn span { display: none !important; }
   & .ocw-dots { margin-left: auto !important; }
   & .ocw-more { order: -101; }
   & .ocw-more svg rect { display: none; }
@@ -4347,7 +4448,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   /* The shelf shows only on the Start Page (ocw-d-home), like a new-tab-only bookmarks bar. */
   &:not(.ocw-d-home) .ocw-shelf { display: none !important; }
   &.ocw-has-shelf.ocw-d-home:not(.ocw-wfs) #browser:not(.fullscreen) #webview-container { margin-top: 70px !important; }
-  &.ocw-has-shelf.ocw-d-home:not(.ocw-wfs):not(:has(#browser.fullscreen)) .ocw-shelf {
+  &.ocw-has-shelf.ocw-d-home:not(.ocw-wfs):not(.ocw-fs) .ocw-shelf {
     display: flex; gap: 4px; align-items: center; position: fixed; top: 40px; left: var(--ocw-rail-w, 0px); right: 8px;
     height: 30px; box-sizing: border-box; padding: 0 0 3px 8px; background: var(--d-page); z-index: 29; overflow: hidden;
   }
@@ -4451,9 +4552,6 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & progress:indeterminate::-webkit-progress-bar { background: repeating-linear-gradient(115deg, var(--d-edge) 0 4px, var(--d-soft) 4px 6px); }
 }
 
-:root.ocw-gaming #browser :is(.ocw-more,.ocw-rail-menu) {
-  box-shadow: inset 0 0 0 1.5px currentColor !important;
-}
 :root.ocw-gaming :is(.ocw-aud-eq,.ocw-snd-eq) i,
 :root.ocw-gaming .ocw-equalizer path,
 :root.ocw-gaming .ocw-a-tabs :is(.ocw-a-audio,.ocw-host-state)::before,
@@ -4607,9 +4705,23 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .ocw-split-half[data-hot] span { background: var(--half-ink); color: var(--half-on); }
   & .ocw-split-half b { font: 500 13px/18px var(--og-font); }
   & .ocw-split-half svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; }
+  & .ocw-split-half[hidden] { display: none; }
+  /* New split: four edge bands; the hot one grows into the half it would create. */
+  & .ocw-split-shield:not([data-tiled]) .ocw-split-half {
+    &[data-side="left"], &[data-side="right"] { width: calc(22% - 12px); }
+    &[data-side="left"] { left: 8px; }
+    &[data-side="right"] { right: 8px; }
+    &[data-side="top"], &[data-side="bottom"] { left: 22%; right: 22%; height: calc(22% - 12px); }
+    &[data-side="top"] { bottom: auto; }
+    &[data-side="bottom"] { top: auto; }
+    &[data-hot][data-side="left"], &[data-hot][data-side="right"] { width: calc(50% - 12px); }
+    &[data-hot][data-side="top"], &[data-hot][data-side="bottom"] { left: 8px; right: 8px; height: calc(50% - 12px); }
+    /* Only the zone under the pointer shows; the others stay out of the way. */
+    &:not([data-hot]) { opacity: 0; }
+  }
   & .ocw-split-prompt { font-size: 12px; color: var(--d-soft); padding: 7px 10px; }
   & .ocw-pop:has(.ocw-split-prompt) { max-height: calc(100vh - 60px); overflow-y: auto; }
-  & .ocw-sp-name:has(.ocw-sp-fav:not([src]),.ocw-sp-fav[style*="display: none"]) .ocw-sp-fallback {
+  & .ocw-sp-name.ocw-sp-nofav .ocw-sp-fallback {
     display: grid !important; color: #f3f5ff;
   }
   & .ocw-sp-fallback svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.35; }
@@ -4617,7 +4729,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .ocw-split-head button:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
 }
 @media (prefers-reduced-motion: no-preference) {
-  .ocw-split-half, .ocw-split-half span { transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease; }
+  .ocw-split-half, .ocw-split-half span { transition: background-color 110ms ease, border-color 110ms ease, color 110ms ease, width 120ms ease, height 120ms ease, left 120ms ease, right 120ms ease, opacity 110ms ease; }
 }
 
 /* Native dialogs: keep the browser's origin, device lists, warnings, control
@@ -4745,18 +4857,62 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 }
 
 @keyframes ocw-wave { 0%, 100% { opacity: .45; } 50% { opacity: 1; } }
-:root[data-ocw-layout] .ocw-split-exit {
-  position: fixed; z-index: 27; -webkit-app-region: no-drag;
-  width: 24px; height: 24px; display: grid; place-items: center; padding: 0; border-radius: 8px;
-  color: var(--d-soft); background: var(--d-page); border: 1px solid var(--d-edge); box-shadow: 0 1px 4px #0002;
-  & svg { width: 15px; height: 15px; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
-  &:is(:hover,:focus-visible) { color: var(--d-ink); border-color: currentColor; }
-  &:focus-visible { outline: 2px solid var(--d-ink); outline-offset: 1px; }
+/* Split view hover controls: a hot strip + pill on the top edge, a rotate button on the divider.
+   Only the strip, the shown pill and the shown button take pointer events; the page is never blocked otherwise. */
+:root[data-ocw-layout] {
+  & :is(.ocw-split-edge, .ocw-split-pill, .ocw-split-rot) { position: fixed; z-index: 27; -webkit-app-region: no-drag; }
+  & .ocw-split-edge { width: 280px; height: 10px; transform: translateX(-50%); }
+  & .ocw-split-pill {
+    display: flex; align-items: center; gap: 2px; padding: 3px; border-radius: 999px;
+    background: var(--og-panel); -webkit-backdrop-filter: var(--og-blur); backdrop-filter: var(--og-blur);
+    box-shadow: var(--og-shadow); color: var(--og-text-2); font: 500 12px/16px var(--og-font);
+    transform: translateX(-50%); opacity: 0; pointer-events: none; transition: opacity 120ms ease;
+    &[data-show] { opacity: 1; pointer-events: auto; }
+    & button {
+      display: grid; place-items: center; padding: 5px 11px; border: 0; border-radius: 999px;
+      background: transparent; color: inherit; font: inherit; white-space: nowrap; cursor: pointer;
+      &:hover { background: var(--og-row); color: var(--og-text); }
+      &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
+    }
+    & .ocw-split-pill-x { padding: 5px 8px; }
+    & .ocw-split-pill-x svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
+    & .ocw-split-pill-sep { width: 1px; height: 14px; background: var(--og-text-3); opacity: 0.35; }
+  }
+  & .ocw-split-rot {
+    width: 28px; height: 28px; margin: -14px 0 0 -14px; display: grid; place-items: center; padding: 0;
+    border: 0; border-radius: 50%; background: var(--og-panel);
+    -webkit-backdrop-filter: var(--og-blur); backdrop-filter: var(--og-blur);
+    box-shadow: var(--og-shadow); color: var(--og-text-2);
+    opacity: 0; pointer-events: none; transition: opacity 120ms ease, color 120ms ease;
+    &[data-show] { opacity: 1; pointer-events: auto; }
+    &:hover { color: var(--og-text); }
+    &:focus-visible { outline: 2px solid currentColor; outline-offset: 1px; }
+    & svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; transition: transform 120ms ease; }
+    &[data-stacked] svg { transform: rotate(90deg); }
+  }
 }
-:root:is(.ocw-wfs,.ocw-tab-capture,:has(#browser.fullscreen)) .ocw-split-exit { display: none; }
+@media (prefers-reduced-motion: reduce) {
+  :root[data-ocw-layout] :is(.ocw-split-pill, .ocw-split-rot) { transition: none; }
+}
+:root:is(.ocw-wfs,.ocw-tab-capture,.ocw-fs) :is(.ocw-split-edge, .ocw-split-pill, .ocw-split-rot) { display: none; }
+/* Loading card: page colour plus the Frost mark (same as the boot screen), grown over the content area
+   while the page re-mounts after a split exit. */
+.ocw-split-mask {
+  position: fixed; z-index: 28; box-sizing: border-box; pointer-events: none; overflow: hidden;
+  border-radius: 10px; background: var(--ocw-page, #0d0e14); will-change: left, top, width, height, opacity;
+}
+.ocw-split-mask::before {
+  content: ""; position: absolute; left: 50%; top: 50%; width: 56px; height: 56px; margin: -28px 0 0 -28px;
+  background: var(--og-text, #fff); opacity: .9;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5.5 5.5 17 17'%3E%3Cpath d='M0-7.5v15M-6.5-3.75l13 7.5M-6.5 3.75l13-7.5' transform='translate(14 14)' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat; mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='5.5 5.5 17 17'%3E%3Cpath d='M0-7.5v15M-6.5-3.75l13 7.5M-6.5 3.75l13-7.5' transform='translate(14 14)' fill='none' stroke='%23000' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ocw-split-mask::before { animation: ocw-split-mark 1.1s ease-in-out infinite alternate; }
+  @keyframes ocw-split-mark { from { opacity: .9; } to { opacity: .45; } }
+}
 
 /* Keep a single compact cluster. Secondary tabs share the right wing. */
-.ocw-a-count, .ocw-a-chevron { display: none; }
+.ocw-a-count, .ocw-a-chevron, .ocw-a-stack { display: none; }
 :root[data-ocw-layout="a"] .ocw-pop .ocw-host-list {
   display: grid; gap: 3px; max-height: calc(100vh - 90px); overflow-y: auto;
   & .ocw-host-row { display: flex; align-items: center; gap: 4px; min-width: 0; }
@@ -4798,6 +4954,14 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .button-toolbar:has(>button[data-name="Forward"]) { left: calc(var(--edge) - 2 * var(--step) - 4px); }
   & .button-toolbar:has(>button:is([data-name="Reload"],[data-name="Stop"])) { left: calc(var(--edge) - var(--step) - 4px); }
   & .ocw-a-plus { left: calc(100vw - var(--right) + 2px); width: var(--step) !important; min-width: var(--step) !important; }
+  /* The ring takes the slot between "+" and the AI cluster and pushes the cluster right by one step. */
+  & .ocw-dl {
+    position: fixed !important; top: 6px !important; margin: 0 !important; z-index: 1;
+    left: calc(100vw - var(--right) + var(--step) + 2px);
+    width: var(--step) !important; min-width: var(--step) !important; height: 28px !important;
+    & svg { width: var(--step) !important; height: var(--step) !important; }
+  }
+  & .ocw-dl + .ocw-dots { left: calc(100vw - var(--right) + 2 * var(--step) + 2px); }
   & .ocw-dots {
     left: calc(100vw - var(--right) + var(--step) + 2px); width: max-content !important;
     overflow: visible !important; padding: 0 !important; gap: 2px !important;
@@ -4822,18 +4986,34 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
     display: flex !important; align-items: center; box-sizing: border-box; gap: 0;
     height: 28px; padding: 0 3px; border-radius: 10px; background: var(--d-hover); -webkit-app-region: no-drag;
     &.ocw-only-tab { display: none !important; }
-    &:hover { background: var(--d-current); }
+    --ocw-tint: var(--d-hover);
+    &:hover { background: var(--d-current); --ocw-tint: var(--d-current); }
   }
   & .ocw-a-tabs .ocw-rail-toggle {
     display: flex !important; justify-content: center; align-items: center; gap: 3px; order: 1;
     width: auto !important; min-width: 30px !important; padding: 0 2px !important; margin: 0 !important;
     & > svg { display: none !important; }
-    &:not(:first-child)::before { content: ''; height: 13px; width: 1px; margin-right: 4px; background: var(--d-edge); }
+    /* The divider and chevron only show when nothing is hidden; otherwise the favicon stack replaces them. */
+    &:not(:first-child):not(.ocw-has-more)::before { content: ''; height: 13px; width: 1px; margin-right: 4px; background: var(--d-edge); }
   }
+  /* Nothing hidden: every tab already has its own icon in the bar, so the button steps aside (it stays while the list is open, to close it). */
+  & .ocw-a-tabs .ocw-rail-toggle:not(.ocw-has-more):not([aria-expanded="true"]) { display: none !important; }
   & .ocw-a-chevron { display: grid; place-items: center; }
+  & .ocw-has-more .ocw-a-chevron { display: none; }
   & .ocw-a-chevron svg { width: 12px !important; height: 12px !important; }
   & .ocw-a-count:empty { display: none !important; }
-  & .ocw-a-count { display: block; font: 600 11px/1 var(--og-font); font-variant-numeric: tabular-nums; }
+  & .ocw-a-count { display: block; margin-left: 1px; color: var(--d-soft); font: 600 11px/1 var(--og-font); font-variant-numeric: tabular-nums; }
+  & .ocw-a-stack:not(:empty) { display: flex; align-items: center; padding-left: 2px; }
+  /* Each icon sits on a 2px ring that repaints the pill's own tint over the page, so it works in light and dark. */
+  & .ocw-a-ic {
+    display: grid; place-items: center; flex: none; box-sizing: border-box; width: 20px; height: 20px; border-radius: 50%;
+    background: linear-gradient(var(--ocw-tint, var(--d-hover)), var(--ocw-tint, var(--d-hover))), var(--d-page);
+    & + .ocw-a-ic { margin-left: -10px; }
+    &:last-child { margin-right: -2px; }
+    & .ocw-rail-icon { width: 16px; height: 16px; border-radius: 50%; overflow: hidden; background: var(--d-edge); color: var(--d-ink); font: 600 9px/1 var(--og-font); }
+    & .ocw-rail-icon img { width: 16px; height: 16px; border-radius: 50%; object-fit: cover; }
+    & .ocw-rail-icon svg { width: 12px !important; height: 12px !important; }
+  }
   & .ocw-host-stack {
     display: flex; align-items: center; flex: none; position: relative; justify-content: end;
     min-width: 51px; height: 28px; border: 0; padding: 0 3px 0 33px; background: transparent;
@@ -4846,8 +5026,8 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
     & .ocw-host-state { position: absolute; left: 20px; top: 10px; display: grid; place-items: center; width: 12px; height: 12px; }
     & .ocw-host-state svg { width: 11px; height: 11px; fill: none; stroke: currentColor; stroke-width: 1.6; }
     &:not([data-state="muted"]) .ocw-host-state svg { display: none; }
-    /* The muted glyph slot only takes room while it shows. */
-    &:not([data-state="muted"]) { min-width: 40px; padding-left: 24px; }
+    /* The sound/muted glyph slot only takes room while it shows. */
+    &[data-state="idle"] { min-width: 40px; padding-left: 24px; }
   }
   & .ocw-a-slot { display: flex; flex: none; align-items: center; height: 30px; }
   & .ocw-a-current { pointer-events: auto; }
@@ -4947,7 +5127,9 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   @media (max-width: 490px) {
     --right: 174px;
     & .ocw-dots .ocw-grid.ocw-snd:not([hidden]), & .ocw-a-plus { display: none !important; }
-    & .ocw-dots { left: calc(100vw - var(--right)); }
+    & .ocw-dots, & .ocw-dl + .ocw-dots { left: calc(100vw - var(--right)); }
+    /* No room left beside the field: the ring stays hidden below 490px. */
+    & .ocw-dl { display: none !important; }
   }
 }
 
@@ -5838,3 +6020,187 @@ body.ocw-intro-flight:not(:has(.webpageview.active .ocw-home-mark svg)) .ocw-int
   .ocw-dfl-card { animation: ocw-dfl-in 200ms cubic-bezier(0.2, 0.7, 0.3, 1); }
 }
 @keyframes ocw-dfl-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+
+/* Open AI panel (every layout): no plate or underline; the spark turns solid in the strongest ink (white on dark) so
+   the state reads by shape, not only by colour. Hover keeps the usual hover plate. Last in the file and doubled on
+   purpose, so it outranks the per-layout button blocks above. */
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-dots .ocw-grid.ocw-ai-btn.ocw-ai-active:not([hidden]) { box-shadow: none !important; color: var(--d-ink, #fff) !important; }
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-dots .ocw-grid.ocw-ai-btn.ocw-ai-active:not([hidden]):not(:hover, :focus-visible) { background: transparent !important; }
+:root[data-ocw-layout] #browser .mainbar .ocw-dots .ocw-grid.ocw-ai-btn.ocw-ai-active:not([hidden]) svg { fill: currentColor !important; stroke: currentColor !important; }
+
+/* ==== Gaming mode (this window only; custom.js toggles :root.ocw-gaming) ====
+   Plainer Frost: no glass blur, no Frost animations/transitions. Web pages are never touched: every
+   selector is scoped to Frost-owned classes/ids, the top bar and the page container's own box.
+   The rules live in a cascade layer on purpose: an !important declaration in a layer outranks any
+   unlayered !important one, so the many per-surface !important blur/transition rules above cannot win
+   and no specificity race is needed. Keep these declarations !important (a normal one in a layer loses
+   to unlayered CSS). */
+@layer ocw-gaming {
+  /* 1. Shared tokens: every surface on the panel material (menus, popovers, palettes, toasts, keys and
+     Extensions panels, split pill/rotate button...) goes opaque and loses its blur through these two. */
+  :root.ocw-gaming {
+    --og-blur: none !important;
+    --og-panel: rgb(20 22 32) !important;
+  }
+  /* 2. Blanket: any remaining backdrop-filter on a Frost surface, including hard-coded ones. */
+  :root.ocw-gaming :is([class*="ocw-"], [id*="ocw-"], #browser .mainbar, .overlayinfobubble),
+  :root.ocw-gaming :is([class*="ocw-"], [id*="ocw-"], #browser .mainbar, .overlayinfobubble)::before,
+  :root.ocw-gaming :is([class*="ocw-"], [id*="ocw-"], #browser .mainbar, .overlayinfobubble)::after,
+  :root.ocw-gaming :is([class*="ocw-"], [id*="ocw-"])::backdrop {
+    -webkit-backdrop-filter: none !important;
+    backdrop-filter: none !important;
+  }
+  /* 3. Solid stand-ins for surfaces whose translucent background was hard-coded (they relied on the blur).
+     Dark scheme only where a light-scheme override already paints its own solid colour. */
+  :root.ocw-gaming .ocw-dl-bubble { background: rgb(18 20 38) !important; }
+  :root.ocw-gaming .overlayinfobubble { background: rgb(22 23 31) !important; }
+  :root.ocw-gaming .ocw-fr { background: var(--ocw-frost, #14151b) !important; }
+  :root.ocw-gaming[data-ocw-scheme="dark"] .ocw-split-head { background: rgb(20 22 32) !important; }
+  :root.ocw-gaming[data-ocw-scheme="dark"] .ocw-start :is(.ocw-st-search, .ocw-st-continue),
+  :root.ocw-gaming[data-ocw-scheme="dark"] .ocw-start .ocw-st-wallctl::before { background: rgb(20 22 32) !important; }
+  /* 4. No Frost animations or transitions (same scope as the reduced-motion block, plus the page
+     container's own transform transition that drives the Tabs panel push). */
+  :root.ocw-gaming :not(:root):is([class*="ocw-"], [id*="ocw-"], .overlayinfobubble),
+  :root.ocw-gaming :not(:root):is([class*="ocw-"], [id*="ocw-"], .overlayinfobubble) *:not(webview),
+  :root.ocw-gaming :not(:root):is([class*="ocw-"], [id*="ocw-"], .overlayinfobubble)::before,
+  :root.ocw-gaming :not(:root):is([class*="ocw-"], [id*="ocw-"], .overlayinfobubble)::after,
+  :root.ocw-gaming :not(:root):is([class*="ocw-"], [id*="ocw-"], .overlayinfobubble)::backdrop,
+  :root.ocw-gaming :not(:root):is([class*="ocw-"], [id*="ocw-"], .overlayinfobubble) *::before,
+  :root.ocw-gaming :not(:root):is([class*="ocw-"], [id*="ocw-"], .overlayinfobubble) *::after,
+  :root.ocw-gaming #browser .mainbar, :root.ocw-gaming #browser .mainbar *:not(webview),
+  :root.ocw-gaming #browser .mainbar *::before, :root.ocw-gaming #browser .mainbar *::after,
+  :root.ocw-gaming #browser #webview-container {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+  /* A toast's countdown line is an animation; frozen it would read as a full, stuck bar. */
+  :root.ocw-gaming .ocw-us-bar { display: none !important; }
+}
+
+/* Gaming mode indicator: a pill with the game pad and a green dot, next to the Frost mark. */
+.ocw-game-pill {
+  flex: none; display: inline-flex; align-items: center; gap: 6px; box-sizing: border-box; height: 28px;
+  padding: 0 10px 0 8px; border: 0; border-radius: 999px; cursor: pointer; -webkit-app-region: no-drag;
+  background: var(--d-current, rgb(255 255 255 / 0.1)); color: var(--d-ink, #eef0f5);
+  & svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; pointer-events: none; }
+  & i { width: 6px; height: 6px; border-radius: 50%; background: #22c55e; pointer-events: none; }
+  &:hover { background: color-mix(in srgb, var(--d-ink, #eef0f5) 16%, transparent); }
+  &:focus-visible { outline: 2px solid currentColor; outline-offset: 2px; }
+  &[hidden] { display: none !important; }
+}
+/* Top bar layout: fixed right after the Frost mark (mark: left 8px, top 5px, 30px wide). */
+#browser > .ocw-game-pill { position: fixed; left: 44px; top: 6px; z-index: 35; }
+/* Sidebar layout: right after the mark in the rail head (beats the rail's own 30px button sizing). */
+:root[data-ocw-layout] #browser .ocw-rail .ocw-rail-head button.ocw-game-pill {
+  width: auto; height: 28px; margin: 0 auto 0 6px; padding: 0 10px 0 8px !important; justify-content: flex-start;
+  background: var(--rail-selected, rgb(255 255 255 / 0.1)); color: var(--rail-text, #f2f5fb);
+}
+:root.ocw-fs .ocw-game-pill, :root.ocw-wfs .ocw-game-pill, #browser.fullscreen .ocw-game-pill { display: none !important; }
+
+/* Gaming mode first-run card: shown before the mode is on, so the normal glass-free panel colours apply. */
+.ocw-gi {
+  box-sizing: border-box; width: 320px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto;
+  margin: auto; padding: 24px 20px 18px; border: 0; border-radius: 18px;
+  background: var(--fn-panel, #191b21); color: var(--fn-text, #eef0f5);
+  box-shadow: 0 0 0 1px var(--fn-edge, rgb(255 255 255 / 0.08)), 0 24px 64px rgb(0 0 0 / 0.45);
+  font: 400 13px/1.4 var(--og-font); text-align: center;
+  &[open] { display: flex; flex-direction: column; align-items: center; }
+  &::backdrop { background: rgb(0 0 0 / 0.45); }
+  & .ocw-gi-badge { display: grid; place-items: center; width: 48px; height: 48px; border-radius: 50%; background: color-mix(in srgb, var(--fn-accent, #b1c4ff) 16%, transparent); color: var(--fn-accent, #b1c4ff); }
+  & .ocw-gi-badge svg { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.2; stroke-linecap: round; stroke-linejoin: round; }
+  & h2 { margin: 14px 0 0; font: 600 17px/1.3 var(--og-font); }
+  & #ocw-gi-sub { margin: 4px 0 0; color: var(--fn-muted, #b8beca); font-size: 13px; }
+  & .ocw-gi-rows { list-style: none; margin: 18px 0 0; padding: 0; width: 100%; display: flex; flex-direction: column; gap: 12px; text-align: start; }
+  & .ocw-gi-rows li { display: flex; align-items: flex-start; gap: 12px; }
+  & .ocw-gi-ic { flex: none; display: grid; place-items: center; width: 28px; height: 28px; border-radius: 8px; background: var(--fn-fill, rgb(255 255 255 / 0.08)); color: var(--fn-accent, #b1c4ff); }
+  & .ocw-gi-ic svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.4; stroke-linecap: round; stroke-linejoin: round; }
+  & .ocw-gi-tx { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+  & .ocw-gi-tx b { font-weight: 600; font-size: 13px; }
+  & .ocw-gi-tx small { color: var(--fn-muted, #b8beca); font-size: 12px; line-height: 1.4; }
+  & #ocw-gi-note { margin: 16px 0 0; color: var(--fn-muted, #b8beca); font-size: 12px; }
+  & .ocw-gi-actions { display: flex; gap: 8px; width: 100%; margin-top: 16px; }
+  & .ocw-gi-actions button { flex: 1; min-height: 36px; border: 0; border-radius: 999px; font: 600 13px/1 var(--og-font); cursor: pointer; }
+  & .ocw-gi-no { background: var(--fn-fill, rgb(255 255 255 / 0.08)); color: var(--fn-text, #eef0f5); }
+  & .ocw-gi-no:hover { background: var(--fn-edge, rgb(255 255 255 / 0.14)); }
+  & .ocw-gi-yes { background: var(--fn-accent, #b1c4ff); color: var(--fn-panel, #191b21); }
+  & .ocw-gi-yes:hover { filter: brightness(1.08); }
+  & button:focus-visible { outline: 2px solid var(--fn-accent, #b1c4ff); outline-offset: 2px; }
+}
+@keyframes ocw-gi-in { from { opacity: 0; transform: translateY(8px) scale(0.98); } }
+@media (prefers-reduced-motion: no-preference) {
+  .ocw-gi[open] { animation: ocw-gi-in 160ms cubic-bezier(0.2, 0.7, 0.3, 1); }
+  .ocw-gi[open]::backdrop { animation: ocw-ds-fade 160ms ease-out; }
+}
+/* Read later open: solid white archive icon, no plate (same as the AI button's active state). */
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-grid.ocw-arch.ocw-arch-active:not([hidden]) { box-shadow: none !important; color: var(--d-ink, #fff) !important; }
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-grid.ocw-arch.ocw-arch-active:not([hidden]):not(:hover, :focus-visible) { background: transparent !important; }
+/* Only the lid fills; the box stays an outline so the icon still reads as an archive. */
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-grid.ocw-arch.ocw-arch-active svg rect { fill: currentColor !important; }
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-grid.ocw-arch.ocw-arch-active svg { stroke-width: 1.5; }
+/* ==== Extensions in the bar ================================================
+   Vivaldi keeps rendering every extension action (so popups, badges and side panels stay native). Once Frost has
+   taken over, those buttons are parked out of sight and the Frost buttons forward clicks to them. Last in the
+   file and doubled on purpose, so it outranks the earlier native-button rules. */
+:root[data-ocw-layout].ocw-ext-on #browser#browser .mainbar .toolbar-extensions {
+  display: flex !important; position: relative !important; width: 0 !important; min-width: 0 !important; height: 28px !important;
+  margin: 0 !important; padding: 0 !important; overflow: visible !important; flex: none !important;
+}
+:root[data-ocw-layout].ocw-ext-on #browser#browser .mainbar .toolbar-extensions > :is(.ExtensionIcon, .ExtensionToggleIcon, .ExtensionDropdownIcon) {
+  position: absolute !important; left: 0 !important; top: 0 !important; width: 28px !important; height: 28px !important;
+  visibility: hidden !important; pointer-events: none !important;
+}
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-dots > .ocw-ext {
+  display: flex; align-items: center; flex: none; gap: 2px; -webkit-app-region: no-drag;
+  &[hidden] { display: none !important; }
+}
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-ext .ocw-ext-pins { display: flex; align-items: center; gap: 2px; }
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-ext .ocw-ext-div {
+  flex: none; width: 1px; height: 16px; margin: 0 4px 0 2px; background: var(--d-edge, rgb(255 255 255 / 0.12));
+}
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-ext :is(.ocw-ext-btn, .ocw-ext-more) {
+  position: relative; display: grid; place-items: center; flex: none; box-sizing: border-box;
+  width: 28px; min-width: 28px; height: 28px; padding: 0; margin: 0; border: 0; border-radius: 7px;
+  background: transparent; color: var(--d-soft, #8a8e99); cursor: default;
+  &:is(:hover, :focus-visible), &.ocw-on, &[aria-expanded="true"] { background: var(--d-hover, rgb(255 255 255 / 0.06)); color: var(--d-ink, #eef0f5); }
+  &:focus-visible { outline: 2px solid var(--ocw-ring, #a9b8ff); outline-offset: -2px; }
+}
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-ext .ocw-ext-btn img { width: 16px; height: 16px; object-fit: contain; pointer-events: none; }
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-ext .ocw-ext-btn img[hidden] { display: none; }
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-ext .ocw-ext-more svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linecap: round; stroke-linejoin: round; }
+:root[data-ocw-layout] #browser#browser .mainbar .ocw-ext .ocw-ext-badge {
+  position: absolute; top: -1px; right: -2px; box-sizing: border-box; min-width: 12px; height: 12px; padding: 0 2px;
+  border-radius: 6px; background: var(--d-ink, #eef0f5); color: var(--d-page, #14151b); text-align: center;
+  font: 600 9px/12px var(--og-font, system-ui, sans-serif); pointer-events: none;
+  &:empty { display: none; }
+}
+/* Menu rows: the row opens the extension, the pin button on the right adds or removes its bar icon. */
+:root[data-ocw-layout] .ocw-pop .ocw-ext-row { padding: 0 4px 0 0 !important; gap: 2px; }
+:root[data-ocw-layout] .ocw-pop .ocw-ext-go {
+  display: flex; align-items: center; gap: 10px; flex: 1; min-width: 0; height: 100%; padding: 0 10px; border: 0; border-radius: 7px;
+  background: transparent; color: inherit; font: inherit; text-align: left; cursor: default;
+  & img, & i { width: 16px; height: 16px; flex: none; border-radius: 4px; object-fit: contain; }
+  & i { display: grid; place-items: center; font: 600 10px/1 var(--og-font); font-style: normal; background: rgb(128 128 128 / 0.22); }
+}
+:root[data-ocw-layout] .ocw-pop .ocw-ext-pin {
+  display: grid; place-items: center; flex: none; width: 26px; height: 26px; padding: 0; border: 0; border-radius: 6px;
+  background: transparent; color: var(--d-soft, #a7afbc); opacity: 0.55; cursor: default;
+  & svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.3; stroke-linejoin: round; stroke-linecap: round; }
+  &[aria-pressed="true"] { opacity: 1; color: var(--d-ink, #ebeef2); & svg { fill: currentColor; } }
+  &:is(:hover, :focus-visible) { opacity: 1; background: rgb(128 128 128 / 0.2); }
+}
+:root[data-ocw-layout] .ocw-pop .ocw-ext-row:is(:hover, [data-hot="true"]) .ocw-ext-pin { opacity: 1; }
+@media (prefers-reduced-motion: no-preference) {
+  :root[data-ocw-layout] #browser#browser .mainbar .ocw-ext :is(.ocw-ext-btn, .ocw-ext-more) { transition: background-color 0.12s ease, color 0.12s ease; }
+}
+/* Hover-opened Tabs panel: transparent shield over the page so leaving the panel is detectable (see setHoverPush). */
+#browser > .ocw-push-shield { position: fixed; left: var(--d-peek-width); right: 0; bottom: 0; z-index: 35; background: transparent; -webkit-app-region: no-drag; }
+/* Sidebar button slide (layout D): the panel is full height and the top bar slides with it, so the last frame
+   matches the open sidebar exactly. */
+:root[data-ocw-layout="d"].ocw-rail-slide:not(.ocw-wfs) #browser:not(.fullscreen) .ocw-rail { inset: 0 auto 0 0 !important; }
+:root[data-ocw-layout="d"][data-ocw-scheme].ocw-rail-slide:is([data-ocw-push="in"],[data-ocw-push="hold"]):not(.ocw-wfs) #browser:not(.fullscreen) .mainbar {
+  left: var(--d-peek-width) !important; width: calc(100vw - var(--d-peek-width) - 124px) !important;
+}
+:root[data-ocw-layout="d"].ocw-rail-slide:is([data-ocw-push="in"],[data-ocw-push="out"]):not(.ocw-wfs) #browser:not(.fullscreen) .mainbar {
+  transition: left 220ms cubic-bezier(0.22, 0.61, 0.36, 1), width 220ms cubic-bezier(0.22, 0.61, 0.36, 1) !important;
+}

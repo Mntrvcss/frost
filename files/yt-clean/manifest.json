@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "incognito": "not_allowed",
   "name": "Frost Helper",
-  "version": "1.16.1",
+  "version": "1.17.0",
   "description": "Frost: page polish, sound mixer and windowed fullscreen",
   "content_scripts": [
     {
@@ -12,6 +12,16 @@
       "js": [
         "frost-config.js",
         "frost-flags.js"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "frost-config.js",
+        "early-dark.js"
       ],
       "run_at": "document_start"
     },
@@ -59,6 +69,15 @@
     },
     {
       "matches": [
+        "https://www.twitch.tv/*"
+      ],
+      "css": [
+        "twitch-glass.css"
+      ],
+      "run_at": "document_start"
+    },
+    {
+      "matches": [
         "https://mail.google.com/*"
       ],
       "css": [
@@ -79,7 +98,7 @@
       "js": [
         "x-glass.js"
       ],
-      "run_at": "document_idle"
+      "run_at": "document_start"
     },
     {
       "matches": [
@@ -141,6 +160,18 @@
       ],
       "js": [
         "ai-pill.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "https://x.com/*",
+        "https://web.whatsapp.com/*",
+        "https://www.youtube.com/*",
+        "https://www.twitch.tv/*"
+      ],
+      "js": [
+        "site-prompt.js"
       ],
       "run_at": "document_idle"
     }
