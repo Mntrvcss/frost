@@ -3184,10 +3184,13 @@
   const pushShield = h('div', 'ocw-push-shield');
   pushShield.setAttribute('aria-hidden', 'true');
   let shieldTimer = 0;
-  function setHoverPush(on) {
-    pushByHover = on;
-    clearTimeout(shieldTimer);
-    if (!on) { pushShield.remove(); return; }
+  // Tabs panel mode (Settings > Layout & appearance): 'push' moves the page aside, 'over' slides the panel
+  // on top of the page and never moves or resizes it. Over keeps data-ocw-push at "in" (translate-only) and
+  // CSS drops the page transform for it; a button/F6-opened panel stays up until clicked away, Esc, the
+  // button or F6. The shield then only reacts to a press (no hover-leave dismissal).
+  const PANEL_MODE_KEY = 'ocw-panel-mode', PANEL_SEEN_KEY = 'ocw-panel-mode-seen';
+  let panelOver = false;
+  function attachShield() {
     const wc = document.getElementById('webview-container');
     const browser = document.getElementById('browser');
     if (!wc || !browser) return;
@@ -3195,9 +3198,15 @@
     pushShield.style.top = r.top + 'px';
     browser.append(pushShield);
   }
+  function setHoverPush(on) {
+    pushByHover = on;
+    clearTimeout(shieldTimer);
+    if (!on) { if (!(panelOver && pushOpen())) pushShield.remove(); return; }
+    attachShield();
+  }
   pushShield.onmouseenter = () => { clearTimeout(shieldTimer); shieldTimer = setTimeout(() => { if (pushByHover) dismissRail(); }, 250); };
   pushShield.onmouseleave = () => clearTimeout(shieldTimer);
-  pushShield.onpointerdown = e => { e.preventDefault(); if (pushByHover) dismissRail(); };
+  pushShield.onpointerdown = e => { e.preventDefault(); if (pushByHover || panelOver) dismissRail(); };
   disposers.push(() => { clearTimeout(shieldTimer); pushShield.remove(); });
   function pushState() { return layoutRoot.dataset.ocwPush || ''; }
   function pushOpen() { const s = pushState(); return !!s && s !== 'out'; }
@@ -3227,12 +3236,41 @@
     if (was && was !== 'out') return;
     const hovering = peeking() && !was; // the panel is already on screen; only the page moves
     peekRail();
-    if (reducedMotion.matches || gaming || pushInert()) { pushCancel?.(); pushSet('on'); return; }
+    if (reducedMotion.matches || gaming || pushInert()) { pushCancel?.(); pushSet(panelOver ? 'in' : 'on'); if (panelOver && !pushByHover) attachShield(); return; }
     if (!was && !hovering) { pushSet('from'); void rail.offsetWidth; }
     pushSet('in');
+    if (panelOver && !pushByHover) attachShield();
     // A hover-opened panel keeps the page translated (no resize, so the page never reflows); only a pinned one narrows it.
-    pushAfter(() => { if (pushState() === 'in' && !pushByHover) pushSet('on'); });
+    // Over mode never narrows it: the panel stays translate-only on top of the page.
+    pushAfter(() => { if (pushState() === 'in' && !pushByHover && !panelOver) pushSet('on'); });
   }
+  // The button or F6 on a hover-opened panel keeps it open: push commits the page margin, over keeps it floating.
+  function pinPush() {
+    setHoverPush(false);
+    if (pushState() === 'in' && !panelOver) { pushCancel?.(); pushSet('on'); }
+    else if (panelOver) attachShield();
+  }
+  function setPanelMode(over) {
+    if (panelOver === over) return;
+    panelOver = over;
+    syncPanelModeRow();
+    if (over) layoutRoot.dataset.ocwPmode = 'over'; else delete layoutRoot.dataset.ocwPmode;
+    // A panel that is already open follows the new mode in place.
+    if (pushState() === 'on' && over) { pushSet('in'); attachShield(); }
+    else if (pushState() === 'in' && !over && !pushByHover) { pushCancel?.(); pushSet('on'); pushShield.remove(); }
+    else if (over && pushOpen() && !pushByHover) attachShield();
+  }
+  const syncPanelModeRow = () => document.querySelectorAll('[data-pmode]').forEach(b => {
+    const on = b.dataset.pmode === (panelOver ? 'over' : 'push');
+    b.setAttribute('aria-checked', String(on));
+    b.tabIndex = on ? 0 : -1;
+  });
+  const onPanelMode = (changes, area) => {
+    if (area === 'local' && changes[PANEL_MODE_KEY]) setPanelMode(changes[PANEL_MODE_KEY].newValue === 'over');
+  };
+  chrome.storage.local.get(PANEL_MODE_KEY, d => { if (!chrome.runtime.lastError && !appearanceDisposed) setPanelMode(d?.[PANEL_MODE_KEY] === 'over'); });
+  chrome.storage.onChanged.addListener(onPanelMode);
+  disposers.push(() => { chrome.storage.onChanged.removeListener(onPanelMode); delete layoutRoot.dataset.ocwPmode; });
   // Returns true when an animated close is running (or already was).
   function closePush() {
     const s = pushState();
@@ -3248,7 +3286,7 @@
     if (!topLayout() || splitDrag || appearanceDisposed || editDialog || document.querySelector('dialog[open]')) return;
     closePop();
     if (pushOpen()) {
-      if (pushByHover) { setHoverPush(false); if (pushState() === 'in') { pushCancel?.(); pushSet('on'); } return; } // the button pins a hover-opened panel
+      if (pushByHover) { pinPush(); return; } // the button pins a hover-opened panel
       dismissRail(); railToggle.focus({ preventScroll: true }); return;
     }
     setHoverPush(false);
@@ -3421,7 +3459,7 @@
     } else if (e.key === 'F6' && topLayout() && (!popOwner || popOwner === 'open-tabs' || popOwner === 'host-tabs')) toggleTabsPanel();
     else if (e.key === 'F6' && !popOwner && pushLayout() && !compactRail.matches) {
       // Folded sidebar: F6 pushes the page like the top bar layout; F6 again closes and returns to the page.
-      if (pushByHover) { setHoverPush(false); if (pushState() === 'in') { pushCancel?.(); pushSet('on'); } }
+      if (pushByHover) pinPush();
       else if (pushOpen()) { dismissRail(); document.querySelector('#webview-container .active webview')?.focus(); }
       else { setHoverPush(false); openPush(); panelEntry().focus(); }
     }
@@ -4881,6 +4919,96 @@
     gamePill.remove();
     rootCls.remove('ocw-gaming');
   });
+  // ---- One-time "How should the tabs panel open?" card. Seen flag and choice are profile-wide. ----
+  let panelIntro = null, panelIntroTimer = 0;
+  function showPanelModeIntro() {
+    if (panelIntro || appearanceDisposed) return;
+    const mini = over => '<svg class="ocw-pm-mini" viewBox="0 0 200 120" aria-hidden="true" focusable="false">' +
+      '<rect width="200" height="120" rx="8" fill="#0d0e14"/><path d="M0 8a8 8 0 0 1 8-8h184a8 8 0 0 1 8 8v6H0Z" fill="#fff" fill-opacity=".05"/>' +
+      '<rect x="' + (over ? 6 : 64) + '" y="20" width="' + (over ? 188 : 130) + '" height="94" rx="5" fill="#2a2c34"/>' +
+      '<g fill="#fff" fill-opacity=".14"><rect x="' + (over ? 18 : 76) + '" y="32" width="' + (over ? 96 : 70) + '" height="6" rx="3"/><rect x="' + (over ? 18 : 76) + '" y="46" width="' + (over ? 140 : 100) + '" height="6" rx="3"/><rect x="' + (over ? 18 : 76) + '" y="60" width="' + (over ? 120 : 84) + '" height="6" rx="3"/></g>' +
+      (over ? '<defs><filter id="ocw-pm-sh" x="-30%" y="-10%" width="170%" height="130%"><feDropShadow dx="6" dy="0" stdDeviation="6" flood-color="#000" flood-opacity=".55"/></filter></defs>' : '') +
+      '<rect x="0" y="14" width="54" height="106" fill="#1f2129"' + (over ? ' filter="url(#ocw-pm-sh)"' : '') + '/>' +
+      '<g fill="#fff" fill-opacity=".22"><rect x="8" y="26" width="38" height="5" rx="2.5" fill="#b1c4ff" fill-opacity=".6"/><rect x="8" y="40" width="30" height="5" rx="2.5"/><rect x="8" y="54" width="34" height="5" rx="2.5"/><rect x="8" y="68" width="26" height="5" rx="2.5"/></g>' +
+      (over ? '' : '<path d="M56 98h5m-2-3 3 3-3 3" fill="none" stroke="#b1c4ff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/>') + '</svg>';
+    const tile = (value, title, text) => '<button type="button" class="ocw-pm-tile" role="radio" data-pmode="' + value + '">' + mini(value === 'over') +
+      '<b>' + title + '</b><small>' + text + '</small></button>';
+    const el = h('dialog', 'ocw-pm',
+      '<h2 id="ocw-pm-title">How should the tabs panel open?</h2>' +
+      '<p id="ocw-pm-sub">You can change this later in Settings.</p>' +
+      '<div class="ocw-pm-tiles" role="radiogroup" aria-labelledby="ocw-pm-title">' +
+        tile('push', 'Push the page', 'The page moves aside') + tile('over', 'Over the page', 'The page stays put') + '</div>' +
+      '<button type="button" class="ocw-pm-done">Done</button>');
+    el.setAttribute('aria-labelledby', 'ocw-pm-title');
+    el.setAttribute('aria-describedby', 'ocw-pm-sub');
+    const tiles = [...el.querySelectorAll('.ocw-pm-tile')], done = el.querySelector('.ocw-pm-done');
+    let choice = panelOver ? 'over' : 'push', closed = false;
+    const paint = () => tiles.forEach(t => {
+      const on = t.dataset.pmode === choice;
+      t.setAttribute('aria-checked', String(on));
+      t.tabIndex = on ? 0 : -1;
+    });
+    const pick = (t, focus) => { choice = t.dataset.pmode; paint(); if (focus) t.focus({ preventScroll: true }); };
+    const close = (save, silent) => {
+      if (closed) return;
+      closed = true;
+      panelIntro = null;
+      removeEventListener('keydown', onKey, true);
+      if (!silent) chrome.storage.local.set(save ? { [PANEL_SEEN_KEY]: true, [PANEL_MODE_KEY]: choice } : { [PANEL_SEEN_KEY]: true });
+      if (save) setPanelMode(choice === 'over');
+      el.close();
+      el.remove();
+    };
+    // Esc keeps the current choice (Push by default) and still counts as seen.
+    const onKey = e => {
+      if (closed || !el.isConnected) return;
+      if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); return close(false); }
+      if (e.key === 'Tab') {
+        e.preventDefault(); e.stopPropagation();
+        const stops = [tiles.find(t => t.tabIndex === 0), done], at = stops.indexOf(document.activeElement);
+        stops[(at < 0 ? (e.shiftKey ? 1 : 0) : at ? 0 : 1)].focus();
+        return;
+      }
+      const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+      const at = tiles.indexOf(document.activeElement);
+      if (!step || at < 0) return;
+      e.preventDefault(); e.stopPropagation();
+      pick(tiles[(at + step + tiles.length) % tiles.length], true);
+    };
+    el.addEventListener('cancel', e => { e.preventDefault(); close(false); });
+    tiles.forEach(t => t.addEventListener('click', () => pick(t, true)));
+    done.addEventListener('click', () => close(true));
+    paint();
+    addEventListener('keydown', onKey, true);
+    panelIntro = { abort: () => close(false, true) };
+    document.body.append(el);
+    el.showModal();
+    tiles.find(t => t.tabIndex === 0).focus({ preventScroll: true });
+  }
+  // Shown once per profile, never on top of the welcome card, the intro or another dialog: retry until they are gone.
+  const onPanelSeen = (changes, area) => { if (area === 'local' && changes[PANEL_SEEN_KEY]?.newValue) { clearTimeout(panelIntroTimer); panelIntro?.abort(); } };
+  chrome.storage.onChanged.addListener(onPanelSeen);
+  function schedulePanelIntro(delay) {
+    clearTimeout(panelIntroTimer);
+    panelIntroTimer = setTimeout(() => {
+      if (appearanceDisposed) return;
+      if (document.querySelector('dialog[open],.ocw-fr,.ocw-intro,.ocw-boot') || !document.hasFocus()) return schedulePanelIntro(2500);
+      chrome.storage.local.get(PANEL_SEEN_KEY, d => {
+        if (chrome.runtime.lastError || appearanceDisposed || d?.[PANEL_SEEN_KEY]) return;
+        if (document.querySelector('dialog[open],.ocw-fr,.ocw-intro')) return schedulePanelIntro(2500);
+        showPanelModeIntro();
+      });
+    }, delay);
+  }
+  chrome.windows.getCurrent(w => {
+    if (chrome.runtime.lastError || appearanceDisposed || w?.incognito !== false || w.type !== 'normal' || chrome.extension?.inIncognitoContext) return;
+    schedulePanelIntro(4000);
+  });
+  disposers.push(() => {
+    clearTimeout(panelIntroTimer);
+    panelIntro?.abort();
+    chrome.storage.onChanged.removeListener(onPanelSeen);
+  });
   function syncMenuIcon() {
     const d = usesRail();
     moreBtn.innerHTML = topLayout() ? LOGO.replaceAll('ocw-set-lg', 'ocw-top-lg') : d ? '' : originalMenuIcon;
@@ -5280,12 +5408,8 @@
     return b;
   };
   const keepFirst = pillBtn('', () => keepAt(0)), keepSecond = pillBtn('', () => keepAt(1));
-  const pillClose = pillBtn('ocw-split-pill-x', closeSplit);
-  pillClose.title = 'Exit split view (Ctrl+Shift+X)';
-  pillClose.setAttribute('aria-label', pillClose.title);
-  pillClose.setAttribute('aria-keyshortcuts', 'Control+Shift+X');
-  pillClose.innerHTML = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>';
-  splitPill.append(keepFirst, h('span', 'ocw-split-pill-sep'), keepSecond, h('span', 'ocw-split-pill-sep'), pillClose);
+  // Both Keep buttons already exit the split, so the pill has no separate close button.
+  splitPill.append(keepFirst, h('span', 'ocw-split-pill-sep'), keepSecond);
   let splitViews = [], splitIds = null, splitStacked = false, splitGeo = null;
   function syncPillLabels() {
     splitRot.toggleAttribute('data-stacked', splitStacked);
@@ -7814,7 +7938,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.13';
+    const FROST_VERSION = '1.0.14';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
@@ -8108,6 +8232,9 @@
         '<div class="ocw-design-row"><h2>Layout</h2><div role="group" aria-label="Layout">' +
         '<button type="button" data-layout="a">' + layoutPreview(false) + choiceLabel('A · Top bar') + '</button>' +
         '<button type="button" data-layout="d">' + layoutPreview(true) + choiceLabel('D · Sidebar') + '</button></div></div>' +
+        '<div class="ocw-about-row ocw-panel-mode-row"><span>Tabs panel<small class="ocw-ai-hint">Button, left edge and F6</small></span>' +
+        '<div class="ocw-ai-segset" role="radiogroup" aria-label="Tabs panel">' +
+        '<button type="button" role="radio" data-pmode="push">Push</button><button type="button" role="radio" data-pmode="over">Over</button></div></div>' +
         '<div class="ocw-design-row"><h2>Frost theme</h2><div role="group" aria-label="Frost theme">' +
         '<button type="button" data-scheme="dark">' + themePreview + choiceLabel('Dark') + '</button>' +
         '<button type="button" data-scheme="light">' + themePreview + choiceLabel('Light') + '</button></div></div></section>' +
@@ -8185,6 +8312,17 @@
         } catch { helperHost.replaceChildren(h('p', 'ocw-ai-note', 'Frost Helper could not be loaded.')); }
       };
       syncChoices();
+      syncPanelModeRow();
+      const pmodeGroup = layoutPage.querySelector('.ocw-panel-mode-row [role="radiogroup"]');
+      const pickPanelMode = b => { if (!b) return; chrome.storage.local.set({ [PANEL_MODE_KEY]: b.dataset.pmode }); setPanelMode(b.dataset.pmode === 'over'); b.focus({ preventScroll: true }); };
+      pmodeGroup.addEventListener('click', e => pickPanelMode(e.target.closest('[data-pmode]')));
+      pmodeGroup.addEventListener('keydown', e => {
+        const step = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1 }[e.key];
+        if (!step) return;
+        e.preventDefault();
+        const all = [...pmodeGroup.querySelectorAll('[data-pmode]')];
+        pickPanelMode(all[(all.indexOf(e.target.closest('[data-pmode]')) + step + all.length) % all.length]);
+      });
       layoutPage.addEventListener('click', e => {
         const b = e.target.closest('button');
         if (!b?.matches('[data-layout],[data-scheme]')) return;

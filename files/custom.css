@@ -3078,7 +3078,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-sw-hint kbd { height: 18px; padding: 0 6px; display: inline-flex; align-items: center; border-radius: var(--og-r-key); background: var(--og-key-bg); color: var(--og-key-fg); font: 600 10.5px/1 var(--og-font); }
 
 /* Split view: Vivaldi's native focus frame (::before, theme accent) replaced by a faint neutral hairline. */
-#webpage-stack > .tiled .webpageview.tiled.active::before { border-color: rgb(255 255 255 / 0.08) !important; outline-color: transparent !important; }
+#webpage-stack > .tiled .webpageview.tiled::before { border-color: transparent !important; outline-color: transparent !important; }
 #webpage-stack > .tiled .webpageview.tiled.active { outline-color: transparent !important; }
 
 /* Top bar: shield lives in the ⋯ menu ("Ads and trackers…"); + sits first, right after the address field. */
@@ -3786,6 +3786,12 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 }
 @media (prefers-reduced-motion: reduce) {
   :root:is([data-ocw-layout="a"],[data-ocw-layout="d"])[data-ocw-push] #browser :is(#webview-container,.ocw-rail) { transition: none !important; }
+}
+/* Tabs panel "Over" (Settings): the panel slides in on top; the page never moves or resizes. The sidebar-button
+   slide (.ocw-rail-slide) still docks the sidebar, so it keeps the push motion. */
+:root:is([data-ocw-layout="a"],[data-ocw-layout="d"])[data-ocw-pmode="over"][data-ocw-push]:not(.ocw-wfs,.ocw-fs,.ocw-rail-slide) #browser:not(.fullscreen) {
+  & #webview-container { transform: none !important; margin-left: 0 !important; will-change: auto; transition: none !important; }
+  & .ocw-rail { box-shadow: 6px 0 24px -4px rgb(0 0 0 / 0.5); }
 }
 :root[data-ocw-layout] #browser .ocw-rail {
   & :is(.ocw-rail-head,.ocw-rail-foot) { display: flex; align-items: center; justify-content: space-between; flex: none; height: 40px; }
@@ -4874,8 +4880,6 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
       &:hover { background: var(--og-row); color: var(--og-text); }
       &:focus-visible { outline: 2px solid currentColor; outline-offset: -2px; }
     }
-    & .ocw-split-pill-x { padding: 5px 8px; }
-    & .ocw-split-pill-x svg { width: 14px; height: 14px; fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; pointer-events: none; }
     & .ocw-split-pill-sep { width: 1px; height: 14px; background: var(--og-text-3); opacity: 0.35; }
   }
   & .ocw-split-rot {
@@ -4997,7 +5001,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
     &:not(:first-child):not(.ocw-has-more)::before { content: ''; height: 13px; width: 1px; margin-right: 4px; background: var(--d-edge); }
   }
   /* Nothing hidden: every tab already has its own icon in the bar, so the button steps aside (it stays while the list is open, to close it). */
-  & .ocw-a-tabs .ocw-rail-toggle:not(.ocw-has-more):not([aria-expanded="true"]) { display: none !important; }
+  & .ocw-a-tabs .ocw-rail-toggle:not(.ocw-has-more) { display: none !important; }
   & .ocw-a-chevron { display: grid; place-items: center; }
   & .ocw-has-more .ocw-a-chevron { display: none; }
   & .ocw-a-chevron svg { width: 12px !important; height: 12px !important; }
@@ -6132,6 +6136,41 @@ body.ocw-intro-flight:not(:has(.webpageview.active .ocw-home-mark svg)) .ocw-int
   .ocw-gi[open] { animation: ocw-gi-in 160ms cubic-bezier(0.2, 0.7, 0.3, 1); }
   .ocw-gi[open]::backdrop { animation: ocw-ds-fade 160ms ease-out; }
 }
+/* Tabs panel mode first-run card: picture tiles, Push or Over. */
+.ocw-pm {
+  box-sizing: border-box; width: 480px; max-width: calc(100vw - 32px); max-height: calc(100vh - 32px); overflow: auto;
+  margin: auto; padding: 24px 24px 20px; border: 0; border-radius: 16px;
+  background: var(--fn-panel, #191b21); color: var(--fn-text, #eef0f5);
+  box-shadow: 0 0 0 1px var(--fn-edge, rgb(255 255 255 / 0.08)), 0 24px 64px rgb(0 0 0 / 0.45);
+  font: 400 13px/1.4 var(--og-font); text-align: center;
+  &[open] { display: flex; flex-direction: column; align-items: stretch; }
+  &::backdrop { background: rgb(0 0 0 / 0.45); }
+  & h2 { margin: 0; font: 600 17px/1.3 var(--og-font); }
+  & #ocw-pm-sub { margin: 4px 0 0; color: var(--fn-muted, #b8beca); font-size: 13px; }
+  & .ocw-pm-tiles { display: flex; gap: 12px; margin-top: 12px; }
+  & .ocw-pm-tile {
+    flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; align-items: center; gap: 2px;
+    padding: 8px 8px 12px; border: 1px solid rgb(255 255 255 / 0.08); border-radius: 12px;
+    background: rgb(255 255 255 / 0.03); color: inherit; font: inherit; cursor: pointer;
+    &:hover { background: rgb(255 255 255 / 0.05); }
+    &[aria-checked="true"] { background: rgb(255 255 255 / 0.06); border: 1.5px solid var(--fn-accent, #b1c4ff); padding: 7.5px 7.5px 11.5px; }
+    &:focus-visible { outline: 2px solid var(--fn-accent, #b1c4ff); outline-offset: 2px; }
+    & .ocw-pm-mini { display: block; width: 100%; height: auto; aspect-ratio: 200 / 120; margin-bottom: 8px; }
+    & b { font-weight: 600; font-size: 13px; }
+    & small { color: var(--fn-muted, #b8beca); font-size: 12px; }
+  }
+  & .ocw-pm-done {
+    margin-top: 16px; min-height: 36px; border: 0; border-radius: 999px; cursor: pointer;
+    background: var(--fn-accent, #b1c4ff); color: var(--fn-panel, #191b21); font: 600 13px/1 var(--og-font);
+    &:hover { filter: brightness(1.08); }
+    &:focus-visible { outline: 2px solid var(--fn-accent, #b1c4ff); outline-offset: 2px; }
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .ocw-pm[open] { animation: ocw-gi-in 160ms cubic-bezier(0.2, 0.7, 0.3, 1); }
+  .ocw-pm[open]::backdrop { animation: ocw-ds-fade 160ms ease-out; }
+}
+:root.ocw-gaming .ocw-pm[open], :root.ocw-gaming .ocw-pm[open]::backdrop { animation: none; }
 /* Read later open: solid white archive icon, no plate (same as the AI button's active state). */
 :root[data-ocw-layout] #browser#browser .mainbar .ocw-grid.ocw-arch.ocw-arch-active:not([hidden]) { box-shadow: none !important; color: var(--d-ink, #fff) !important; }
 :root[data-ocw-layout] #browser#browser .mainbar .ocw-grid.ocw-arch.ocw-arch-active:not([hidden]):not(:hover, :focus-visible) { background: transparent !important; }
@@ -6212,3 +6251,13 @@ body.ocw-intro-flight:not(:has(.webpageview.active .ocw-home-mark svg)) .ocw-int
 :root[data-ocw-layout] #browser#browser .mainbar .ocw-more::before,
 :root[data-ocw-layout] #browser#browser .mainbar .ocw-more::after { display: none !important; }
 :root[data-ocw-layout] #browser#browser .mainbar .ocw-more:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--d-ink, #fff) !important; }
+/* The page runs to the window's right and bottom edges: no 8px frame, no rounded corners (Windows already rounds the
+   window). The AI panel keeps its own right margin and the Tabs panel push keeps its rounded left edge. */
+:root[data-ocw-layout].ocw-pinned:not(.ocw-wfs) #browser:not(.fullscreen) #webview-container { margin-bottom: 0 !important; }
+:root[data-ocw-layout].ocw-pinned:not(.ocw-wfs,.ocw-ai-on) #browser:not(.fullscreen) #webview-container { margin-right: 0 !important; }
+:root[data-ocw-layout].ocw-pinned:not(.ocw-wfs,[data-ocw-push]) #browser:not(.fullscreen) #webview-container { border-radius: 0 !important; }
+/* Split view: Vivaldi paints its blurred browser image on each tile's ::after, which shows as a light frame around
+   the halves. Only Frost's faint dim on the unfocused half stays. */
+#webpage-stack > .tiled .webpageview.tiled::after { background: rgb(13 14 20 / 0.1) !important; border: 0 !important; box-shadow: none !important; }
+/* Vivaldi pads each tile 1px for its frame; the gap shows a light ring */
+#webpage-stack > .tiled .webpageview.tiled { padding: 0 !important; }
