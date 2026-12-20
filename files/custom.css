@@ -4178,7 +4178,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
     font: 500 13px/1.4 var(--og-font); border-radius: 8px; min-height: 32px; padding: 5px 10px;
   }
   & .ocw-set-searchpage label { cursor: pointer; }
-  & :is(.ocw-setting-shelf,.ocw-search-suggest) { width: 18px; height: 18px; flex: none; accent-color: var(--st-ink); }
+  & :is(.ocw-setting-shelf,.ocw-setting-memory,.ocw-search-suggest) { width: 18px; height: 18px; flex: none; accent-color: var(--st-ink); }
   & .ocw-layout-page label > span { flex: 1 1 160px; }
   & .ocw-set-searchpage .ocw-about-row > span { flex: 1 1 160px; }
   & .ocw-settings-links { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 18px; }

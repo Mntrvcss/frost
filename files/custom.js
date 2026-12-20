@@ -193,6 +193,31 @@
     });
   }
 
+  // Vivaldi's Memory Saver (browser-wide Local State prefs). state: 0 = off, 2 = on (1 is deprecated and never
+  // written). aggressiveness: 0 = Minimum, 1 = Balanced, 2 = Maximum. Read-only until the user flips the switch.
+  // prefs.set returns nothing and reports no failure, so every write is confirmed by reading the prefs back.
+  const MEMORY_STATE_PATH = 'performance_tuning.high_efficiency_mode.state';
+  const MEMORY_LEVEL_PATH = 'performance_tuning.high_efficiency_mode.aggressiveness';
+  async function readMemorySaver() {
+    const prefs = window.vivaldi?.prefs;
+    if (!prefs?.get) return null;
+    try {
+      const [state, level] = await Promise.all([prefs.get(MEMORY_STATE_PATH), prefs.get(MEMORY_LEVEL_PATH)]);
+      if (typeof state?.value !== 'number' || typeof level?.value !== 'number') return null;
+      return { on: state.value !== 0, level: level.value };
+    } catch { return null; }
+  }
+  async function writeMemorySaver(on) {
+    const prefs = window.vivaldi?.prefs;
+    if (!prefs?.set) throw new Error('Vivaldi prefs are not available');
+    if (on) {
+      await prefs.set({ path: MEMORY_LEVEL_PATH, value: 1 });
+      await prefs.set({ path: MEMORY_STATE_PATH, value: 2 });
+    } else {
+      await prefs.set({ path: MEMORY_STATE_PATH, value: 0 });
+    }
+  }
+
   // One-time move to the new defaults (Google engine + suggestions on) for profiles that saved the old
   // defaults. The marker keeps a later "off" choice off. Unset profiles simply use the defaults.
   async function initSearchDefault() {
@@ -7964,7 +7989,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.15';
+    const FROST_VERSION = '1.0.16';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
@@ -8275,6 +8300,58 @@
       });
       shelfRow.append(shelfBox);
       layoutPage.querySelector('section').append(shelfRow);
+      const memoryRow = h('label', 'ocw-about-row', '<span>Memory saver<small class="ocw-ai-hint"></small></span>');
+      const memoryBox = Object.assign(h('input', 'ocw-setting-memory'), { type: 'checkbox', disabled: true });
+      const memoryHint = memoryRow.querySelector('small');
+      memoryRow.append(memoryBox);
+      layoutPage.querySelector('section').append(memoryRow);
+      let memoryReleased = false, memoryWriting = false, memoryTimer = 0, memoryReadId = 0;
+      const paintMemory = state => {
+        if (memoryReleased) return;
+        if (!state) {
+          memoryBox.checked = false; memoryBox.disabled = true;
+          memoryHint.textContent = 'Not available in this version of Vivaldi.';
+          return;
+        }
+        memoryBox.disabled = false;
+        memoryBox.checked = state.on;
+        const levelName = state.on ? { 0: 'Minimum', 2: 'Maximum' }[state.level] : '';
+        memoryHint.textContent = levelName
+          ? 'On at Vivaldi\'s ' + levelName + ' level. Change the level in Vivaldi\'s Performance settings.'
+          : 'Unloads tabs you have not used for a few hours. They reload when you open them.';
+      };
+      const refreshMemory = async () => {
+        const id = ++memoryReadId;
+        const state = await readMemorySaver();
+        if (memoryReleased || memoryWriting || id !== memoryReadId) return;
+        paintMemory(state);
+      };
+      memoryBox.onchange = async () => {
+        const wanted = memoryBox.checked;
+        memoryWriting = true;
+        memoryReadId++;
+        const hadFocus = document.activeElement === memoryBox;
+        memoryBox.disabled = true;
+        try { await writeMemorySaver(wanted); } catch { /* the read-back below reports the real state */ }
+        const state = await readMemorySaver();
+        memoryWriting = false;
+        if (memoryReleased) return;
+        paintMemory(state);
+        if (hadFocus && !memoryBox.disabled && (document.activeElement === memoryBox || document.activeElement === document.body || !document.activeElement)) memoryBox.focus({ preventScroll: true });
+        if (!state || state.on !== wanted) window.__ocwSites?.toast({ title: 'Could not change Memory saver' });
+      };
+      let memoryPrefsOff = null;
+      try {
+        const onChanged = window.vivaldi?.prefs?.onChanged;
+        const memoryListener = path => {
+          if (memoryWriting || (path !== MEMORY_STATE_PATH && path !== MEMORY_LEVEL_PATH)) return;
+          clearTimeout(memoryTimer);
+          memoryTimer = setTimeout(refreshMemory, 100);
+        };
+        onChanged?.addListener?.(memoryListener);
+        memoryPrefsOff = () => { try { onChanged?.removeListener?.(memoryListener); } catch { /* already gone */ } };
+      } catch { /* sync is best-effort */ }
+      refreshMemory();
       const searchItem = h('button','ocw-set-item ocw-set-search','<span class="ocw-set-ic">' + QI.search + '</span>Frost search');
       searchItem.type = 'button';
       const searchPage = h('div','ocw-set-about ocw-set-searchpage',
@@ -8372,7 +8449,7 @@
         if (on && ai) aiSync();
       };
       searchItem.onclick = () => setAbout(true, false, false, true);
-      layoutItem.addEventListener('click', () => setAbout(true, false, true));
+      layoutItem.addEventListener('click', () => { setAbout(true, false, true); refreshMemory(); });
       item.addEventListener('click', () => setAbout(true));
       aiItem.addEventListener('click', () => setAbout(true, true));
       const abort = new AbortController();
@@ -8603,7 +8680,7 @@
       });
       settingsWatch.observe(ct, { childList: true, subtree: true });
       const off = () => {
-        abort.abort(); clearTimeout(filterTimer); settingsWatch.disconnect(); aiUnsub?.(); updOff(); clearTimeout(helperTimer); clearInterval(helperPoll);
+        abort.abort(); clearTimeout(filterTimer); settingsWatch.disconnect(); aiUnsub?.(); updOff(); memoryReleased = true; clearTimeout(memoryTimer); memoryPrefsOff?.(); clearTimeout(helperTimer); clearInterval(helperPoll);
         if (more.isConnected) syncDefault(false);
         sb.classList.remove('ocw-more-open'); more.remove();
         compact.remove(); summary.remove(); root.removeAttribute('data-ocw-filter');
