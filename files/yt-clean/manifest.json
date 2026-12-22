@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "incognito": "not_allowed",
   "name": "Frost Helper",
-  "version": "1.17.0",
+  "version": "1.18.0",
   "description": "Frost: page polish, sound mixer and windowed fullscreen",
   "content_scripts": [
     {
@@ -24,24 +24,6 @@
         "early-dark.js"
       ],
       "run_at": "document_start"
-    },
-    {
-      "matches": [
-        "https://www.youtube.com/embed/*",
-        "https://www.youtube-nocookie.com/embed/*",
-        "https://player.vimeo.com/*",
-        "https://player.twitch.tv/*",
-        "https://embed.twitch.tv/*",
-        "https://www.dailymotion.com/embed/*",
-        "https://geo.dailymotion.com/*"
-      ],
-      "js": [
-        "frost-config.js",
-        "frost-flags.js"
-      ],
-      "run_at": "document_start",
-      "all_frames": true,
-      "match_about_blank": true
     },
     {
       "matches": [
@@ -108,25 +90,10 @@
         "wfs-main.js"
       ],
       "world": "MAIN",
-      "run_at": "document_start"
-    },
-    {
-      "matches": [
-        "https://www.youtube.com/embed/*",
-        "https://www.youtube-nocookie.com/embed/*",
-        "https://player.vimeo.com/*",
-        "https://player.twitch.tv/*",
-        "https://embed.twitch.tv/*",
-        "https://www.dailymotion.com/embed/*",
-        "https://geo.dailymotion.com/*"
-      ],
-      "js": [
-        "wfs-main.js"
-      ],
-      "world": "MAIN",
       "run_at": "document_start",
       "all_frames": true,
-      "match_about_blank": true
+      "match_about_blank": true,
+      "match_origin_as_fallback": true
     },
     {
       "matches": [
@@ -136,23 +103,6 @@
         "wfs-bridge.js"
       ],
       "run_at": "document_start"
-    },
-    {
-      "matches": [
-        "https://www.youtube.com/embed/*",
-        "https://www.youtube-nocookie.com/embed/*",
-        "https://player.vimeo.com/*",
-        "https://player.twitch.tv/*",
-        "https://embed.twitch.tv/*",
-        "https://www.dailymotion.com/embed/*",
-        "https://geo.dailymotion.com/*"
-      ],
-      "js": [
-        "wfs-bridge.js"
-      ],
-      "run_at": "document_start",
-      "all_frames": true,
-      "match_about_blank": true
     },
     {
       "matches": [

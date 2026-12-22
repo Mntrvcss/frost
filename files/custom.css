@@ -366,6 +366,9 @@ html:not(:has(#browser)) {
 #browser .mainbar .UrlBar-AddressField:not(:has(.UrlBar-UrlField:focus)) .UrlBar-UrlFieldWrapper {
   opacity: 0 !important;
 }
+/* Vivaldi redraws its load counter from script on every frame, and each write costs a layout. It sits inside the
+   invisible group above, so leave it out until the field is focused. */
+#browser .mainbar .UrlBar-AddressField:not(:has(.UrlBar-UrlField:focus)) .toolbar-insideinput .pageload { display: none !important; }
 .ocw-title {
   position: absolute;
   inset: 0;
@@ -724,7 +727,7 @@ html:not(:has(#browser)) {
 .startpage { position: relative !important; }
 /* Native start page stays mounted (it feeds the weather line) but unseen. */
 /* Only once our block is mounted, so a failed script never leaves a blank page. */
-.startpage:has(> .ocw-start) > :not(.ocw-start) { visibility: hidden !important; pointer-events: none !important; }
+.startpage[data-ocw-home] > :not(.ocw-start) { visibility: hidden !important; pointer-events: none !important; }
 /* While the startup branding bridge is the active tab, Home sits over its page and the bridge's
    webview is hidden so nothing but Home shows. Only the webview: the tab stays active and attached. */
 :root.ocw-on-bridge #webpage-stack .webpageview.active webview { visibility: hidden !important; }
@@ -1884,9 +1887,8 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   background: var(--ocw-page) !important;
   transition: none;
 }
-/* A page-colour change fades on this one layer only; the layers above and below share the colour and snap,
-   so a tab switch does not run several 300 ms fades in lockstep. */
-:root.ocw-page-tinted #browser #main { transition: background-color 0.3s ease; }
+/* No fade on a page-colour change: other layers cover this one everywhere, so a fade only repainted the whole
+   window for 300 ms without being seen. */
 :root.ocw-page-tinted #browser #webview-container { background: var(--ocw-page) !important; }
 /* Light pages: white glass bar with dark text and controls. */
 :root.ocw-light #browser {
@@ -3405,7 +3407,8 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   max-width: 720px; box-sizing: border-box; background: var(--og-panel); border: 1px solid var(--og-divider); border-radius: 14px;
   margin: 0 auto 24px !important; padding: 0 !important; overflow: hidden;
 }
-.vivaldi-settings .settings-content > div:not(.settings-donation-suggestion):not(.ocw-set-about):has(> div > h2) > div:first-child { display: block !important; margin: 0 !important; padding: 0 !important; }
+/* :has() on the first child itself: `:has(...) > div:first-child` restyles the whole window on every DOM insertion. */
+.vivaldi-settings .settings-content > div:not(.settings-donation-suggestion):not(.ocw-set-about) > div:first-child:has(> h2) { display: block !important; margin: 0 !important; padding: 0 !important; }
 .vivaldi-settings .settings-content > div:not(.settings-donation-suggestion):not(.ocw-set-about) > div > h2 {
   margin: 0 !important; padding: 15px 18px 6px !important; border: 0 !important;
   font: 600 10.5px/1 var(--og-font) !important; letter-spacing: 0.07em; text-transform: uppercase; color: var(--og-text-3) !important;
@@ -3679,7 +3682,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-layout-page [role="group"] > button[aria-pressed="false"] { color: var(--ocw-soft) !important; background: transparent !important; }
 .ocw-layout-page [role="group"] > button:is(:hover,[aria-pressed="true"]) { color: var(--ocw-ink) !important; background: var(--ocw-selected) !important; }
 .ocw-layout-page [role="group"] > button[aria-pressed="true"] { font-weight: 600; box-shadow: inset 0 0 0 1px var(--ocw-ring) !important; }
-:root[data-ocw-layout]:is(.ocw-wfs,.ocw-fs) .ocw-pop:has(.ocw-library-body) { display: none !important; }
+:root[data-ocw-layout]:is(.ocw-wfs,.ocw-fs) .ocw-pop[data-kind="library"] { display: none !important; }
 @media (max-width: 820px) {
   :root[data-ocw-layout] #browser .mainbar .ocw-dots > :is(.ocw-pair,.ocw-dot),
   :root[data-ocw-layout] #browser .mainbar .ocw-sep { display: none !important; }
@@ -3691,7 +3694,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 }
 
 /* Library shares the bar popover's placement, dismissal and keyboard focus. */
-.ocw-pop:has(.ocw-library-body) { max-width: calc(100vw - 16px); padding: 9px !important; color: var(--ocw-ink) !important; background: var(--ocw-frost) !important; }
+.ocw-pop[data-kind="library"] { max-width: calc(100vw - 16px); padding: 9px !important; color: var(--ocw-ink) !important; background: var(--ocw-frost) !important; }
 .ocw-library-body header, .ocw-lib-tabs, .ocw-library-body footer { display: flex; align-items: center; }
 .ocw-library-body header { height: 30px; font-weight: 600; justify-content: space-between; padding-left: 6px; }
 .ocw-library-body button { color: var(--ocw-soft); font: inherit; background: none; border: 0; border-radius: 7px; min-height: 26px; padding: 5px 8px; }
@@ -4042,7 +4045,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .UrlBar-UrlFieldWrapper { padding-right: 0 !important; margin-right: 62px !important; }
   & .UrlBar-UrlField { color: var(--d-ink) !important; -webkit-text-fill-color: var(--d-ink) !important; }
 }
-:root[data-ocw-layout] .ocw-pop:has(.ocw-site-sheet,.ocw-library-body) {
+:root[data-ocw-layout] .ocw-pop:is([data-kind="site"],[data-kind="library"]) {
   --ocw-ink: var(--d-ink); --ocw-soft: var(--d-soft); --ocw-selected: var(--d-hover); --ocw-ring: var(--d-ink);
   --ocw-wash: var(--d-current); --og-text: var(--d-ink); --og-text-2: var(--d-soft); --og-row: var(--d-hover);
   color: var(--d-ink) !important; background: var(--d-page) !important; border: 1px solid var(--d-edge);
@@ -4062,7 +4065,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .ocw-site-link { margin: 6px 0; padding: 3px; border-radius: 8px; }
   & .ocw-site-url { min-width: 0; flex: 1; color: var(--d-ink); border: none; background: transparent; font: inherit; }
 }
-:root[data-ocw-layout] .ocw-pop:has(.ocw-library-body) {
+:root[data-ocw-layout] .ocw-pop[data-kind="library"] {
   height: calc(100vh - 85px); max-height: calc(100vh - 85px);
   & .ocw-library-body, & #ocw-lib-panel { display: flex; flex-direction: column; min-height: 0; }
   & .ocw-library-body { height: 100%; }
@@ -4565,16 +4568,31 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 }
 
 :root.ocw-gaming :is(.ocw-aud-eq,.ocw-snd-eq) i,
-:root.ocw-gaming .ocw-equalizer path,
+:root.ocw-gaming .ocw-equalizer,
 :root.ocw-gaming .ocw-a-tabs :is(.ocw-a-audio,.ocw-host-state)::before,
 :root.ocw-gaming .ocw-a-tabs :is(.ocw-a-audio,.ocw-host-state)::after {
   animation: none !important;
 }
+.ocw-equalizer-box { display: grid; }
+.ocw-equalizer-box > .ocw-equalizer { grid-area: 1 / 1; }
 @keyframes ocw-mixer-level {
   0%, 100% { transform: scaleY(1); }
   36% { transform: scaleY(.68); }
   66% { transform: scaleY(.94); }
   82% { transform: scaleY(.81); }
+}
+/* The same wave started at its 36% and 66% steps. Separate delays would wake the main thread once per bar. */
+@keyframes ocw-mixer-level-2 {
+  0%, 100% { transform: scaleY(.68); }
+  30% { transform: scaleY(.94); }
+  46% { transform: scaleY(.81); }
+  64% { transform: scaleY(1); }
+}
+@keyframes ocw-mixer-level-3 {
+  0%, 100% { transform: scaleY(.94); }
+  16% { transform: scaleY(.81); }
+  34% { transform: scaleY(1); }
+  70% { transform: scaleY(.68); }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-ocw-layout]:not(.ocw-low-effects,.ocw-fx-low,.no-animations) #browser:not(.no-animations,.ocw-low-effects,.ocw-fx-low) .mainbar .ocw-dots .ocw-grid.ocw-snd {
@@ -4583,12 +4601,10 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
       transition-delay: 0s, 0s, 180ms !important;
       scale: .92;
     }
-    &:is([data-state="play"],[data-state="boost"]) .ocw-equalizer path {
-      transform-box: view-box;
-      transform-origin: center;
+    &:is([data-state="play"],[data-state="boost"]) .ocw-equalizer {
       animation: ocw-mixer-level 1.65s ease-in-out infinite;
-      &:nth-child(2) { animation-delay: -.54s; }
-      &:nth-child(3) { animation-delay: -1.08s; }
+      &:nth-child(2) { animation-name: ocw-mixer-level-2; }
+      &:nth-child(3) { animation-name: ocw-mixer-level-3; }
     }
   }
 }
@@ -4613,7 +4629,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
     box-shadow: 0 12px 32px #0003 !important; max-width: calc(100vw - 16px); box-sizing: border-box;
     & :is(button,input,select):focus-visible { outline: 2px solid var(--d-ink) !important; outline-offset: -2px; }
   }
-  & :is(.ocw-snd-panel,.ocw-arch-panel,.ocw-pop:not(:has(.ocw-library-body)),.ocw-edit-dialog) {
+  & :is(.ocw-snd-panel,.ocw-arch-panel,.ocw-pop:not([data-kind="library"]),.ocw-edit-dialog) {
     max-height: calc(100vh - 82px); overflow: auto; overscroll-behavior: contain;
     & :is(b,button,.ocw-pop-l,.ocw-snd-pct,.ocw-arch-row) { color: var(--d-ink) !important; -webkit-text-fill-color: currentColor; }
     & :is(.ocw-pop-k,small,.ocw-arch-empty,.ocw-snd-empty,.ocw-snd-note) { color: var(--d-soft) !important; }
@@ -5160,7 +5176,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
   & .ocw-a-tabs .ocw-a-slot {
     position: relative; width: 27px; height: 28px;
     & .ocw-a-tab { width: 27px; min-width: 27px; height: 28px; }
-    &:has(.ocw-a-audio) .ocw-a-tab > :first-child { transform: translateX(-5px); }
+    &[data-audio] .ocw-a-tab > :first-child { transform: translateX(-5px); }
     & .ocw-a-tab :is(img,svg) { width: 14px; height: 14px; }
     & .ocw-a-audio {
       position: absolute; right: 0; top: 2px; width: 11px; min-width: 11px; height: 24px;
@@ -6134,6 +6150,9 @@ body.ocw-intro-flight:not(:has(.webpageview.active .ocw-home-mark svg)) .ocw-int
    unlayered !important one, so the many per-surface !important blur/transition rules above cannot win
    and no specificity race is needed. Keep these declarations !important (a normal one in a layer loses
    to unlayered CSS). */
+/* "not all": custom.js switches this to "all" while gaming mode is on. Its [class*=] selectors would otherwise make
+   the engine restyle the whole UI on every class change, even with the mode off. */
+@media not all {
 @layer ocw-gaming {
   /* 1. Shared tokens: every surface on the panel material (menus, popovers, palettes, toasts, keys and
      Extensions panels, split pill/rotate button...) goes opaque and loses its blur through these two. */
@@ -6175,6 +6194,7 @@ body.ocw-intro-flight:not(:has(.webpageview.active .ocw-home-mark svg)) .ocw-int
   }
   /* A toast's countdown line is an animation; frozen it would read as a full, stuck bar. */
   :root.ocw-gaming .ocw-us-bar { display: none !important; }
+}
 }
 
 /* Gaming mode indicator: a pill with the game pad and a green dot, next to the Frost mark. */

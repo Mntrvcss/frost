@@ -349,72 +349,78 @@
   }
 
   // A embeds the current tab in the address; D keeps its existing title.
-  let railTitle = null;
+  // The parts are kept and updated in place: rebuilding them on every navigation step restyles the whole UI.
+  let railTitle = null, siteTab = null;
+  const part = (tag, cls) => Object.assign(document.createElement(tag), { className: cls });
+  const titleHome = part('span', 'ocw-title-home');
+  titleHome.innerHTML = HOME_SVG;
+  const titleText = part('span', 'ocw-title-text');
+  const siteBtn = part('button', 'ocw-site');
+  siteBtn.type = 'button';
+  siteBtn.addEventListener('mousedown', e => e.stopPropagation());
+  siteBtn.addEventListener('click', e => {
+    e.stopPropagation();
+    if (usesRail()) openSiteDetails(siteBtn, siteTab);
+    // Vivaldi's own site-info popup is the real thing; trigger its (hidden) button.
+    else clickNative('.UrlBar-AddressField .SiteInfoButton > button');
+  });
+  function setTitleText(value, isHost) {
+    // Truncate on the left, but preserve host/port order even for IPv6.
+    const bdi = titleText.querySelector('bdi');
+    if (titleText.textContent === value && !!bdi === isHost) return;
+    if (!isHost) { titleText.removeAttribute('dir'); titleText.textContent = value; return; }
+    titleText.dir = 'rtl';
+    if (bdi) bdi.textContent = value;
+    else titleText.replaceChildren(Object.assign(document.createElement('bdi'), { dir: 'ltr', textContent: value }));
+  }
+  function syncSiteButton(tab, sec) {
+    siteTab = tab;
+    if (siteBtn.dataset.sec !== sec) {
+      siteBtn.dataset.sec = sec;
+      siteBtn.classList.toggle('ocw-site-secure', sec === 'secure');
+      siteBtn.classList.toggle('ocw-site-insecure', sec === 'insecure');
+      siteBtn.innerHTML = sec === 'secure'
+        ? '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="6.2" width="8" height="5.6" rx="1.4"/><path d="M4.8 6.2V4.6a2.2 2.2 0 0 1 4.4 0v1.6"/></svg>'
+        : '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.4 12.2 11.4H1.8z"/><path d="M7 6v2.5M7 9.9v.1"/></svg><span>Not secure</span>';
+    }
+    if (!usesRail()) {
+      siteBtn.title = sec === 'secure' ? 'Connection is secure' : 'Connection is not secure';
+      siteBtn.setAttribute('aria-label', 'Site information');
+      return;
+    }
+    siteBtn.title = topLayout() && sec === 'insecure' ? 'Site information: connection is not secure' : 'Site information';
+    siteBtn.setAttribute('aria-label', siteBtn.title);
+    siteBtn.setAttribute('aria-haspopup', 'dialog');
+    const page = String(tab.id), moved = siteBtn.dataset.page !== page;
+    siteBtn.dataset.page = page;
+    // An open site popover belongs to one page: close it when the tab or its address changes.
+    if (popAnchor === siteBtn && (moved || (popOwner === 'site' && pop.querySelector('.ocw-site-url')?.value !== tab.url))) closePop();
+  }
   function renderTitle(tab) {
     if (tab) {
       const { id, url, pendingUrl } = tab;
       const caption = /^https?:/.test(pendingUrl || url) ? '' : tab.title;
       if (railTitle && railTitle.id === id && railTitle.url === url && railTitle.pendingUrl === pendingUrl &&
-          railTitle.top === topLayout() && railTitle.caption === caption && title.querySelector('.ocw-title-text')) return;
+          railTitle.top === topLayout() && railTitle.caption === caption && titleText.parentElement === title) return;
       railTitle = { id, url, pendingUrl, caption, top: topLayout() };
     } else railTitle = null;
-    title.textContent = '';
-    if (!tab) return;
+    if (!tab) { title.replaceChildren(); return; }
     const url = tab.pendingUrl || tab.url || '';
     // The branding bridge reads as Home: Home is what stays on screen while it is active.
     const isStart = /^chrome:\/\/(vivaldi-webui\/startpage|newtab)/.test(url) || isBridgeUrl(url);
-    if (topLayout()) {
-      title.append(activeSlot);
-    } else if (isStart) {
-      const g = document.createElement('span');
-      g.className = 'ocw-title-home';
-      g.innerHTML = HOME_SVG;
-      title.appendChild(g);
-    }
-    const text = document.createElement('span');
-    text.className = 'ocw-title-text';
     // Internal pages have no useful title; name them instead of showing the raw URL.
     const t = tab.title && tab.title !== url ? tab.title : '';
-    text.textContent = (isStart ? 'Start Page' : '') || (t && qspClean(t)) || extPageName(url) || url;
+    let text = (isStart ? 'Start Page' : '') || (t && qspClean(t)) || extPageName(url) || url, isHost = false;
     if (/^https?:/.test(url)) {
-      try {
-        // Truncate on the left, but preserve host/port order even for IPv6.
-        const host = new URL(url).host;
-        text.dir = 'rtl';
-        text.replaceChildren(Object.assign(h('bdi'), { dir: 'ltr', textContent: host }));
-      } catch { /* keep the title */ }
+      try { text = new URL(url).host; isHost = true; } catch { /* keep the title */ }
     }
-    title.appendChild(text);
+    setTitleText(text, isHost);
     const sec = secureState(url);
-    if (!sec && popAnchor?.classList.contains('ocw-site')) closePop();
-    if (sec) {
-      const b = document.createElement('button');
-      b.type = 'button';
-      b.className = 'ocw-site ocw-site-' + sec;
-      b.title = sec === 'secure' ? 'Connection is secure' : 'Connection is not secure';
-      b.setAttribute('aria-label', 'Site information');
-      b.innerHTML = sec === 'secure'
-        ? '<svg viewBox="0 0 14 14" aria-hidden="true"><rect x="3" y="6.2" width="8" height="5.6" rx="1.4"/><path d="M4.8 6.2V4.6a2.2 2.2 0 0 1 4.4 0v1.6"/></svg>'
-        : '<svg viewBox="0 0 14 14" aria-hidden="true"><path d="M7 2.4 12.2 11.4H1.8z"/><path d="M7 6v2.5M7 9.9v.1"/></svg><span>Not secure</span>';
-      b.addEventListener('mousedown', e => e.stopPropagation());
-      // Vivaldi's own site-info popup is the real thing; trigger its (hidden) button.
-      if (usesRail()) {
-        b.title = topLayout() && sec === 'insecure' ? 'Site information: connection is not secure' : 'Site information';
-        b.setAttribute('aria-label', b.title);
-        b.setAttribute('aria-haspopup', 'dialog');
-        b.dataset.page = String(tab.id);
-        if (popOwner === 'site' || popAnchor?.classList.contains('ocw-site')) {
-          if (popAnchor.dataset.page !== b.dataset.page || (popOwner === 'site' && pop.querySelector('.ocw-site-url')?.value !== tab.url)) closePop();
-          else { popAnchor = b; b.setAttribute('aria-expanded', 'true'); }
-        }
-      }
-      b.addEventListener('click', e => {
-        e.stopPropagation();
-        if (usesRail()) openSiteDetails(b, tab);
-        else clickNative('.UrlBar-AddressField .SiteInfoButton > button');
-      });
-      title.appendChild(b);
-    }
+    if (sec) syncSiteButton(tab, sec);
+    else if (popAnchor === siteBtn) closePop();
+    const parts = [...(topLayout() ? [activeSlot] : isStart ? [titleHome] : []), titleText, ...(sec ? [siteBtn] : [])];
+    for (const el of [...title.children]) if (!parts.includes(el)) el.remove();
+    parts.forEach((el, i) => { if (title.children[i] !== el) title.insertBefore(el, title.children[i] || null); });
   }
 
   // Proxy for a native control that the layout hides; falls back when it is missing.
@@ -675,6 +681,91 @@
   // Vivaldi re-renders its toolbar; keep the dots attached.
   uiWatch(mount);
 
+  // Vivaldi restores the state the window had at exit, so closing it from the taskbar while minimized makes
+  // the next launch start minimized, and it forgets that the window was maximized. Remember the last visible
+  // state and bring the window back once per launch. chrome.storage.session marks the launch as handled, so
+  // a UI reload or a later minimize is left alone.
+  const WIN_KEY = 'ocw-win-state', BOOT_KEY = 'ocw-win-boot';
+  let winBooted = false, winSaved = '', winSaveTimer = 0;
+  function saveWinState() {
+    if (!winBooted) return;
+    clearTimeout(winSaveTimer);
+    winSaveTimer = setTimeout(() => chrome.windows.getCurrent(w => {
+      if (chrome.runtime.lastError || !w || w.type !== 'normal' || w.incognito) return;
+      if (w.state === winSaved || (w.state !== 'maximized' && w.state !== 'normal')) return;
+      winSaved = w.state;
+      chrome.storage.local.set({ [WIN_KEY]: winSaved }, () => void chrome.runtime.lastError);
+    }), 400);
+  }
+  disposers.push(() => { winBooted = false; clearTimeout(winSaveTimer); });
+  (async () => {
+    try {
+      const mark = (await chrome.storage.session.get(BOOT_KEY))[BOOT_KEY];
+      winSaved = (await chrome.storage.local.get(WIN_KEY))[WIN_KEY] || '';
+      if (!mark) {
+        const want = winSaved || 'maximized';
+        let restoring = false;
+        // Vivaldi applies its own saved state during the first seconds and can undo ours, hence the loop.
+        // Only the first second counts as starting minimized; after that it was the user.
+        for (const t0 = performance.now(); performance.now() - t0 < 3000 && !appearanceDisposed;) {
+          const all = (await chrome.windows.getAll()).filter(w => w.type === 'normal');
+          const me = all.find(w => w.id === windowId);
+          if (me && !me.incognito) {
+            const lost = me.state === 'minimized' ? !restoring && performance.now() - t0 < 1000 && all.every(w => w.state === 'minimized')
+              : restoring && me.state === 'normal' && want === 'maximized';
+            if (lost) { restoring = true; await chrome.windows.update(me.id, { state: want, focused: true }); }
+          }
+          await new Promise(r => setTimeout(r, 100));
+        }
+        await chrome.storage.session.set({ [BOOT_KEY]: 1 });
+      }
+    } catch { /* the window keeps the state Vivaldi gave it */ }
+    winBooted = true;
+    saveWinState();
+  })();
+
+  // Vivaldi's auto-hide selectors with :has() make every DOM insertion restyle the whole window, even while
+  // auto-hide is off and they cannot match. Take only those selectors out while it is off; the original text
+  // comes back as soon as #browser loses auto-hide-off, before the next paint.
+  let autoHideWant = true, autoHideOn = true, autoHideList = null, autoHideIdle = 0;
+  function autoHideRules(on) {
+    autoHideWant = on;
+    if (on === autoHideOn) return;
+    if (!autoHideList) { if (!autoHideIdle) autoHideIdle = requestIdleCallback(findAutoHide(), { timeout: 8000 }); return; }
+    autoHideOn = on;
+    for (const [rule, full, kept] of autoHideList) rule.selectorText = on ? full : kept;
+  }
+  // Reading ~10k selectors takes ~20 ms, so it runs once in idle slices after launch.
+  function findAutoHide() {
+    const found = [];
+    // Text outside parentheses: `:not(.auto-hide)` selectors do match while it is off and must stay.
+    const outside = s => { let out = '', d = 0; for (const c of s) { if (c === '(') d++; else if (c === ')') d--; else if (!d) out += c; } return out; };
+    const split = s => { const out = []; let d = 0, from = 0; for (let i = 0; i < s.length; i++) { if (s[i] === '(') d++; else if (s[i] === ')') d--; else if (s[i] === ',' && !d) { out.push(s.slice(from, i)); from = i + 1; } } out.push(s.slice(from)); return out; };
+    function* walk(rules) {
+      for (const rule of rules) {
+        const text = rule.selectorText;
+        if (text && text.includes(':has(') && text.includes('.auto-hide')) {
+          const all = split(text);
+          const kept = all.filter(s => !s.includes(':has(') || !/\.auto-hide(?![\w-])|\.auto-hide-wrapper/.test(outside(s)));
+          if (kept.length < all.length) found.push([rule, text, kept.join(',') || '.ocw-parked']);
+        }
+        yield;
+        if (rule.cssRules?.length) yield* walk(rule.cssRules);
+      }
+    }
+    const steps = (function* () {
+      for (const sheet of document.styleSheets) if (/\/common\.css/.test(sheet.href || '')) try { yield* walk(sheet.cssRules); } catch { /* unreadable: leave it alone */ }
+    })();
+    return function slice() {
+      autoHideIdle = 0;
+      const until = performance.now() + 4;
+      for (let i = 1; !steps.next().done; i++) if (i % 50 === 0 && performance.now() > until) { autoHideIdle = requestIdleCallback(slice, { timeout: 8000 }); return; }
+      autoHideList = found;
+      autoHideRules(autoHideWant);
+    };
+  }
+  disposers.push(() => { cancelIdleCallback(autoHideIdle); autoHideList ||= []; autoHideRules(true); });
+
   // Mirror #browser's fullscreen / maximized classes onto <html> as ocw-fs / ocw-max. CSS keys off these
   // instead of root-anchored :has(#browser.fullscreen), which made every style recalc re-check the whole tree.
   {
@@ -683,6 +774,8 @@
     const syncWinState = () => {
       root.classList.toggle('ocw-fs', !!watched && watched.classList.contains('fullscreen'));
       root.classList.toggle('ocw-max', !!watched && watched.classList.contains('maximized'));
+      saveWinState();
+      autoHideRules(!watched || !watched.classList.contains('auto-hide-off'));
     };
     const winMo = new MutationObserver(syncWinState);
     const attachWinState = () => {
@@ -1221,7 +1314,9 @@
     popOwner = owner;
     popAnchor = anchor;
     pop.style.width = width + 'px';
-    pop.textContent = '';
+    // The Open tabs rows stay in the closed popover: inserting them again restyles the whole UI.
+    if (owner !== 'open-tabs' || !pop.querySelector('.ocw-open-tabs')) pop.textContent = '';
+    delete pop.dataset.kind;
     pop.hidden = false;
     anchor.classList.add('ocw-on');
     if (usesRail() && anchor.hasAttribute('aria-haspopup')) anchor.setAttribute('aria-expanded', 'true');
@@ -1259,7 +1354,8 @@
     popOwner = null;
     popAnchor = null;
     pop.hidden = true;
-    pop.textContent = '';
+    if (was !== 'open-tabs') pop.textContent = '';
+    delete pop.dataset.kind;
     rootCls.remove('ocw-pop-open');
     hideSoon();
     if (was === 'dl') syncDl();
@@ -1409,6 +1505,7 @@
       pop.setAttribute('role', 'dialog');
       pop.setAttribute('aria-label', 'Site information');
       const sheet = h('section', 'ocw-site-sheet');
+      pop.dataset.kind = 'site';
       const close = railAction('', 'Close site information', () => { closePop(); anchor.focus(); });
       close.innerHTML = AI.x;
       const header = h('header');
@@ -1562,6 +1659,9 @@
     const host = webUrl(t.pendingUrl || t.url)?.hostname;
     return host ? JSON.stringify([t.incognito, window.__ocwWs?.wsOf(t), host]) : '';
   }
+  // Writes that change nothing still replace nodes, and every inserted node restyles the UI: skip them.
+  const setText = (el, text) => { if (el.textContent !== text) el.textContent = text; };
+  const setAttr = (el, name, value) => { if (el.getAttribute(name) !== value) el.setAttribute(name, value); };
   function syncHostRows(stack, tabs) {
     const list = pop.querySelector('.ocw-host-list');
     if (!list) return;
@@ -1598,20 +1698,23 @@
       }
       old.delete(t.id);
       const [show, mute, close] = row.children;
-      close.setAttribute('aria-label', 'Close tab: ' + name);
+      setAttr(close, 'aria-label', 'Close tab: ' + name);
       show.querySelector('small')?.remove();
-      show.title = show.lastChild.textContent = name;
-      show.setAttribute('aria-label', t.discarded ? 'Asleep: ' + name : name);
-      show.setAttribute('aria-current', t.active ? 'page' : 'false');
+      setAttr(show, 'title', name);
+      setText(show.lastChild, name);
+      setAttr(show, 'aria-label', t.discarded ? 'Asleep: ' + name : name);
+      setAttr(show, 'aria-current', t.active ? 'page' : 'false');
       // Asleep: dimmed favicon with a moon badge (CSS). Current: highlighted row via aria-current.
       show.toggleAttribute('data-asleep', !t.active && !!t.discarded);
       syncTabIcon(show.firstChild, t, url, name);
       const muted = !!t.mutedInfo?.muted;
       mute.hidden = !(t.audible || muted); // the sound control only exists for tabs that make sound
-      mute.dataset.muted = String(muted);
-      mute.title = muted ? 'Unmute tab' : 'Mute tab';
-      mute.setAttribute('aria-label', mute.title + ': ' + name);
-      mute.innerHTML = muted ? AI.mute : AI.spk;
+      if (mute.dataset.muted !== String(muted)) {
+        mute.dataset.muted = String(muted);
+        mute.title = muted ? 'Unmute tab' : 'Mute tab';
+        mute.innerHTML = muted ? AI.mute : AI.spk;
+      }
+      setAttr(mute, 'aria-label', mute.title + ': ' + name);
       if (row !== list.children[i]) list.insertBefore(row, list.children[i] || null);
     }
     for (const row of old.values()) row.remove();
@@ -2405,6 +2508,7 @@
     library.setAttribute('aria-expanded', 'true');
     pop.setAttribute('role', 'dialog');
     pop.setAttribute('aria-label', 'Library');
+    pop.dataset.kind = 'library';
     const body = h('div', 'ocw-library-body',
       '<header>Library<button type="button" aria-label="Close library">×</button></header>' +
       '<div class="ocw-lib-tabs" role="tablist" aria-label="Library"></div>' +
@@ -4233,7 +4337,7 @@
       placePop();
     }
     const hadFocus = pop.contains(document.activeElement);
-    pop.querySelector('.ocw-open-tabs b').textContent = 'Open tabs  ' + pages.length;
+    setText(pop.querySelector('.ocw-open-tabs b'), 'Open tabs  ' + pages.length);
     syncHostRows(null, pages);
     if (hadFocus && !pop.contains(document.activeElement)) pop.querySelector('.ocw-host-activate')?.focus({ preventScroll: true });
   }
@@ -4248,16 +4352,20 @@
       openPop('open-tabs', openTabsAnchor(), Math.min(324, innerWidth - 16), () => {
         pop.setAttribute('role','dialog');
         pop.setAttribute('aria-label','Open tabs');
-        const list = h('div','ocw-host-list');
-        list.addEventListener('pointerdown', startTabDrag);
-        list.addEventListener('mousedown', middleClose);
-        list.addEventListener('auxclick', middleClose);
-        pop.append(h('header','ocw-open-tabs','<b></b>'), list);
+        let list = pop.querySelector('.ocw-host-list');
+        if (!list) {
+          list = h('div','ocw-host-list');
+          list.addEventListener('pointerdown', startTabDrag);
+          list.addEventListener('mousedown', middleClose);
+          list.addEventListener('auxclick', middleClose);
+          pop.append(h('header','ocw-open-tabs','<b></b>'), list);
+        }
         syncOpenTabs();
-      });
+        list.scrollTop = 0;
+      }, true); // the first row takes the focus below, so the popover itself does not need it
     }
     syncRailToggle();
-    pop.querySelector('.ocw-host-activate')?.focus();
+    (pop.querySelector('.ocw-host-activate') || pop).focus();
   }
   function leaveTabs() {
     clearTimeout(dropTimer);
@@ -4811,6 +4919,7 @@
   function syncRailAudio(row, tab, name, chip = false) {
     const muted = !!tab.mutedInfo?.muted;
     let button = chip ? row.querySelector('.ocw-a-audio') : row.children.length === 3 ? row.children[1] : null;
+    if (chip) row.toggleAttribute('data-audio', !!tab.audible || muted);
     if (!tab.audible && !muted) {
       if (button && button === document.activeElement) row.firstElementChild.focus({ preventScroll: true });
       button?.remove();
@@ -5685,9 +5794,11 @@
   }
   // ---- Gaming mode: this window only, never persisted. The first activation explains itself in a card. ----
   // CSS (":root.ocw-gaming", last block of custom.css) removes glass blur and Frost animations; the
-  // pauses (page tint, previews, audio meters) read `gaming` directly. Tabs and media are never touched.
+  // pauses (page tint, previews, audio meters) read `gaming` directly. Tabs left alone for GAME_IDLE go to sleep
+  // (see gameSleep); media is never touched.
   // The "seen" flag is profile-wide. The UI document has no localStorage, so it lives in chrome.storage.local.
-  const GAME_SEEN_KEY = 'ocw-gaming-intro';
+  // "-2": the card came to include sleeping tabs, so everyone sees it once more before that starts.
+  const GAME_SEEN_KEY = 'ocw-gaming-intro-2';
   const GAME_SVG = '<svg viewBox="0 0 16 16" aria-hidden="true"><path d="M5 4h6q2 0 2.5 2l1 5q0 2-2 1.5L10 10H6l-2.5 2.5Q1.5 13 1.5 11l1-5Q3 4 5 4ZM4 7h3M5.5 5.5v3M10 7.5h.1M12 6h.1"/></svg>';
   let gameSeen = false, gameIntro = null;
   chrome.storage.local.get(GAME_SEEN_KEY, d => { if (!chrome.runtime.lastError) gameSeen = !!d?.[GAME_SEEN_KEY]; });
@@ -5712,9 +5823,70 @@
       if (browser && gamePill.parentElement !== browser) browser.append(gamePill);
     } else if (railMenu.parentElement === railHead && railMenu.nextElementSibling !== gamePill) railMenu.after(gamePill);
   }
+  // The gaming layer matches by [class*="ocw-"], which makes the engine restyle the whole UI on any class change.
+  // It sits in an "@media not all" block, so it costs nothing until the mode turns it on.
+  function gamingRules(on) {
+    for (const sheet of document.styleSheets) {
+      let rules;
+      try { rules = sheet.cssRules; } catch { continue; } // not ours
+      for (const rule of rules) if (rule.media && rule.cssRules[0]?.name === 'ocw-gaming') { rule.media.mediaText = on ? 'all' : 'not all'; return; }
+    }
+  }
+  // Idle tabs are where the memory is (tens of MB each), so gaming mode puts them to sleep. The bar is higher than
+  // for a manual sleep, because nobody confirms: untouched for GAME_IDLE, passes maySleep, and the page itself shows
+  // no typed text, chosen file, playing media or leave warning. A page that cannot be asked stays awake.
+  const GAME_IDLE = 10 * 60e3, GAME_EVERY = 2 * 60e3;
+  let gameTimer = 0, gameSweeping = false;
+  // Runs inside the page, in every frame.
+  function pageIsIdle() {
+    if (window.onbeforeunload || document.pictureInPictureElement) return false;
+    const search = el => el.type === 'search' || /^(combobox|searchbox)$/.test(el.getAttribute('role') || '') || /^(q|query|search|search_query)$/i.test(el.name || '');
+    const clean = root => {
+      for (const el of root.querySelectorAll('*')) {
+        if (el.shadowRoot && !clean(el.shadowRoot)) return false;
+        if (el instanceof HTMLMediaElement) { if (!el.paused && !el.ended) return false; }
+        else if (el instanceof HTMLTextAreaElement) { if (el.value.trim() && !search(el)) return false; }
+        else if (el instanceof HTMLInputElement) {
+          if (el.type === 'checkbox' || el.type === 'radio') { if (el.checked !== el.defaultChecked) return false; }
+          // Not compared with defaultValue: React keeps both equal while the user types.
+          else if (!/^(hidden|button|submit|reset|image|range|color)$/.test(el.type) && el.value.trim() && !search(el)) return false;
+        } else if (el.isContentEditable && el.textContent.trim()) return false;
+      }
+      return true;
+    };
+    return document.designMode !== 'on' && clean(document);
+  }
+  async function gameSleep(idle = GAME_IDLE) {
+    if (!gaming || gameSweeping || windowId == null) return 0;
+    gameSweeping = true;
+    let slept = 0;
+    const ripe = t => maySleep(t) && t.windowId === windowId && Date.now() - t.lastAccessed >= idle;
+    try {
+      for (const { id, url } of (await chrome.tabs.query({ windowId })).filter(ripe)) {
+        try {
+          const frames = await Promise.race([
+            chrome.scripting.executeScript({ target: { tabId: id, allFrames: true }, world: 'MAIN', func: pageIsIdle }),
+            new Promise(res => setTimeout(res, 1500)),
+          ]);
+          if (!frames?.length || !frames.every(f => f.result === true)) continue;
+          const live = await chrome.tabs.get(id);
+          if (!gaming || appearanceDisposed) break;
+          if (live.url !== url || !ripe(live)) continue;
+          await nativeCall(chrome.tabs, 'discard', id);
+          slept++;
+        } catch { /* closed, moved or not scriptable: leave it awake */ }
+      }
+    } catch { /* window closing */ }
+    gameSweeping = false;
+    if (slept && !appearanceDisposed) render();
+    return slept;
+  }
   function setGaming(on) {
     if (gaming === on) return;
     gaming = on;
+    clearInterval(gameTimer);
+    if (on) { gameTimer = setInterval(gameSleep, GAME_EVERY); gameSleep(); }
+    gamingRules(gaming);
     rootCls.toggle('ocw-gaming', gaming);
     syncMenuLabel();
     syncGamePill();
@@ -5738,6 +5910,7 @@
         row('<svg viewBox="0 0 16 16"><path d="M8 2.2s4.3 4.2 4.3 7.3a4.3 4.3 0 0 1-8.6 0C3.7 6.4 8 2.2 8 2.2Z"/></svg>', 'No glass blur', 'Menus and panels go solid. Frees the most GPU.') +
         row('<svg viewBox="0 0 16 16"><path d="M1.8 9.5c1.3-4.6 2.6-4.6 3.9 0s2.6 4.6 3.9 0 2.6-4.6 3.9 0"/></svg>', 'No Frost animations', 'Panels and menus open instantly.') +
         row('<svg viewBox="0 0 16 16"><path d="M5.5 3.5v9M10.5 3.5v9"/></svg>', 'Pauses background work', 'Page tint, tab previews and audio meters stop.') +
+        row('<svg viewBox="0 0 16 16"><path d="M13.8 9.6A6 6 0 0 1 6.4 2.2a6 6 0 1 0 7.4 7.4Z"/></svg>', 'Sleeps idle tabs', 'Tabs unused for 10 minutes free their memory and reload when you open them.') +
       '</ul>' +
       '<p id="ocw-gi-note">Videos and music keep playing. This window only.</p>' +
       '<div class="ocw-gi-actions"><button type="button" class="ocw-gi-no">Not now</button><button type="button" class="ocw-gi-yes" autofocus>Turn on</button></div>');
@@ -5781,8 +5954,10 @@
   }
   disposers.push(() => {
     gameIntro?.abort();
+    clearInterval(gameTimer);
     chrome.storage.onChanged.removeListener(onGameSeen);
     gamePill.remove();
+    gamingRules(false);
     rootCls.remove('ocw-gaming');
   });
   // ---- One-time "How should the tabs panel open?" card. Seen flag and choice are profile-wide. ----
@@ -6912,6 +7087,12 @@
   chrome.tabs.onCreated.addListener(onBridgeCreated);
   chrome.tabs.onRemoved.addListener(onBridgeRemoved);
   disposers.push(() => { chrome.tabs.onCreated.removeListener(onBridgeCreated); chrome.tabs.onRemoved.removeListener(onBridgeRemoved); });
+  // Marks the native start page that holds Home, so CSS hides the rest without a page-wide :has().
+  function markHome() {
+    const host = start.parentElement?.classList.contains('startpage') ? start.parentElement : null;
+    for (const el of document.querySelectorAll('.startpage[data-ocw-home]')) if (el !== host) el.removeAttribute('data-ocw-home');
+    host?.setAttribute('data-ocw-home', '');
+  }
   function mountStart() {
     const view = document.querySelector('#webpage-stack .webpageview.active');
     const viewId = Number(view?.querySelector('webview')?.getAttribute('tab_id'));
@@ -6954,6 +7135,7 @@
         const r = (start.isConnected ? start : bridgeHost).getBoundingClientRect();
         Object.assign(start.style, { inset: 'auto', position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
         bridgeHost.append(start);
+        markHome();
       }
       return; // lastHomeId keeps naming the opener, so the return is not a fresh Home.
     }
@@ -6965,15 +7147,18 @@
     if (!sp) {
       bridgeHop = false;
       if (start.isConnected) { hideSuggestions(); start.remove(); }
+      markHome();
       return;
     }
     if (hop) { // Back from the bridge: same Home, keep what the user typed.
       bridgeHop = false;
       sp.append(start);
+      markHome();
       requestAnimationFrame(() => { if (!appearanceDisposed && lastHomeId === t.id) focusHome(); });
     } else if (fresh) {
       hideSuggestions();
       sp.append(start);
+      markHome();
       stInput.value = '';
       requestAnimationFrame(() => { if (!appearanceDisposed && lastHomeId === t.id) focusHome(); });
     }
@@ -7003,7 +7188,7 @@
   chrome.tabs.onUpdated.addListener(onStartUpdated);
   disposers.push(() => chrome.tabs.onUpdated.removeListener(onStartUpdated));
   chrome.tabs.onActivated.addListener(onStartActivated);
-  disposers.push(() => { chrome.tabs.onActivated.removeListener(onStartActivated); start.remove(); });
+  disposers.push(() => { chrome.tabs.onActivated.removeListener(onStartActivated); start.remove(); markHome(); });
   mountStart();
 
   // ---- Quick search (Ctrl K) and quick switch (Ctrl Tab) --------------------
@@ -7316,7 +7501,13 @@
   const homeTabOk = () => { const t = tabsById.get(lastHomeId); return !!t && t.incognito === false && t.active && !t.pendingUrl && START_RE.test(t.url || ''); };
   const sugDebug = () => dbgFlag('suggest');
   function makeResults(listEl, opts) {
-    const st = { gen: 0, timer: 0, rows: [], sel: 0 };
+    const st = { gen: 0, timer: 0, rows: [], sel: 0, top: 0, scrolled: false, sig: '' };
+    // Reading scrollTop or calling scrollIntoView lays out the whole window; follow the position instead.
+    // The address dropdown scrolls in the parent, the palette in the list itself.
+    for (const box of [listEl, listEl.parentElement]) box?.addEventListener('scroll', () => {
+      if (box === listEl) st.top = box.scrollTop;
+      st.scrolled = box.scrollTop > 0;
+    }, { passive: true });
     const nav = (url, alt) => { if (!url) return; opts.close(); if (alt) chrome.tabs.create({ windowId, url, active: true }); else go(url); };
     function hot(i) {
       if (!st.rows.length) return;
@@ -7330,7 +7521,7 @@
         });
         opts.input.setAttribute('aria-activedescendant', active.id);
       }
-      active.scrollIntoView({ block: 'nearest' });
+      if (st.sel || st.scrolled) { active.scrollIntoView({ block: 'nearest' }); st.scrolled = true; }
     }
     function rowEl(r) {
       const el = h('div', 'ocw-qs-row');
@@ -7409,6 +7600,10 @@
     function palRender(selKey) {
       const m = st.m;
       if (!m) return;
+      // History and suggestions often arrive with nothing new to show: keep the rows that are there.
+      const sig = JSON.stringify([m.q, m.urlRow, m.google, m.tabs, m.sites, m.acts, m.hist, m.marks, m.searchRow], (k, v) => k === 'el' ? undefined : v);
+      if (selKey && sig === st.sig && st.rows.length && listEl.contains(st.rows[0].el)) return;
+      st.sig = sig;
       const frag = document.createDocumentFragment();
       const rows = [];
       const put = r => { r.el = rowEl(r); frag.appendChild(r.el); rows.push(r); };
@@ -7419,12 +7614,13 @@
       for (const [name, items] of groups) { if (items.length) { sec(name); items.forEach(put); } }
       if (surface === 'palette' && m.google?.length) { sec('SUGGESTIONS'); m.google.forEach(put); }
       if (m.searchRow) put(m.searchRow);
-      const top = listEl.scrollTop;
+      const top = st.top;
       st.rows = rows;
       listEl.replaceChildren(frag);
       if (!rows.length && opts.emptyText) listEl.appendChild(Object.assign(h('div', 'ocw-qs-empty'), { textContent: opts.emptyText }));
       const keep = selKey ? rows.findIndex(r => r.key === selKey) : -1;
-      if (keep >= 0) listEl.scrollTop = top;
+      if (keep < 0) st.top = 0;
+      else if (top) listEl.scrollTop = top;
       st.sel = keep >= 0 ? keep : 0;
       hot(st.sel);
       if (opts.onRender) opts.onRender(rows.length);
@@ -7916,8 +8112,13 @@
     if (inp.selectionStart !== inp.selectionEnd && inp.selectionEnd === v.length) v = v.slice(0, inp.selectionStart);
     return v.trim();
   };
+  // Measured when the list opens or the window changes size; measuring on every key lays out the whole window.
+  let edPlaced = false;
+  const onEdResize = () => { edPlaced = false; if (edOn && !edDd.hidden) edShow(true); };
+  window.addEventListener('resize', onEdResize);
+  disposers.push(() => window.removeEventListener('resize', onEdResize));
   function edShow(on) {
-    if (on) {
+    if (on && !edPlaced) {
       const bar = document.querySelector('#browser .mainbar');
       if (!bar) return;
       const r = bar.getBoundingClientRect();
@@ -7926,6 +8127,7 @@
       const l = Math.max(r.left, Math.min(r.right - w, fr.left + fr.width / 2 - w / 2));
       Object.assign(edDd.style, { left: l + 'px', top: (r.bottom + 6) + 'px', width: w + 'px' });
     }
+    edPlaced = on;
     edDd.hidden = !on;
   }
   function edClose() { edR.cancel(); edShow(false); const i = edInput(); if (i) i.blur(); }
@@ -9267,7 +9469,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.20';
+    const FROST_VERSION = '1.0.21';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
@@ -10353,6 +10555,7 @@
       get saving() { return saving; },
       state: () => ({ native: true, saving, thumbs: thumbs.size, thumbBytes: totalBytes(thumbs),
         shots: shotStore.size, shotBytes: totalBytes(shotStore) }),
+      gameSleep: idle => gameSleep(idle),
       // Compatibility with previous local diagnostic scripts. No forced discards.
       preview: async () => [], run: async () => 0,
     };
@@ -10931,7 +11134,8 @@
     btn.title = 'Sound';
     btn.setAttribute('aria-label', 'Sound mixer');
     btn.hidden = true;
-    btn.innerHTML = '<svg class="ocw-equalizer" viewBox="0 0 18 18" aria-hidden="true"><path d="M4 5v8"/><path d="M9 1v16"/><path d="M14 3.5v11"/></svg>';
+    // One svg per bar: a whole svg animates on the compositor, a path inside one lays out the window every frame.
+    btn.innerHTML = '<span class="ocw-equalizer-box" aria-hidden="true">' + ['M4 5v8', 'M9 1v16', 'M14 3.5v11'].map(d => '<svg class="ocw-equalizer" viewBox="0 0 18 18"><path d="' + d + '"/></svg>').join('') + '</span>';
     window.__ocwSndBtn = btn;
 
     const panel = h('div', 'ocw-snd-panel');

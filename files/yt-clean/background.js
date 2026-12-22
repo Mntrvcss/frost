@@ -95,13 +95,17 @@ const wfsIsMax = w => !!w && (w.state === 'maximized' || w.state === 'fullscreen
 const wfsFrames = new Map(); // tabId -> Set(frameId) that are windowed-fullscreen right now
 // Tabs tiled in split view (sent by the Vivaldi UI): their fullscreen stays windowed, inside the tile.
 const wfsTiled = new Map(); // windowId -> Set(tabId)
+// The worker is shut down when idle and the UI only reports changes, so the list is kept for the browser session.
+const wfsTiledReady = chrome.storage.session.get('wfsTiled')
+  .then(r => { for (const [w, ids] of r.wfsTiled || []) if (!wfsTiled.has(w)) wfsTiled.set(w, new Set(ids)); }, () => {});
+const wfsTiledSave = () => chrome.storage.session.set({ wfsTiled: [...wfsTiled].map(([w, ids]) => [w, [...ids]]) }).catch(() => {});
 const wfsTiledTab = id => { for (const s of wfsTiled.values()) if (s.has(id)) return true; return false; };
 const wfsTell = (tabId, windowId, on) => chrome.runtime.sendMessage(VIVALDI_UI, { type: 'wfs', tabId, windowId, on }).catch(() => {});
 
 chrome.runtime.onMessage.addListener((msg, sender, reply) => {
   if (!msg || !sender.tab) return;
   if (msg.type === 'wfs-max?') {
-    chrome.windows.get(sender.tab.windowId).then(w => reply({ max: wfsIsMax(w) && !wfsTiledTab(sender.tab.id) }), () => reply(null));
+    wfsTiledReady.then(() => chrome.windows.get(sender.tab.windowId)).then(w => reply({ max: wfsIsMax(w) && !wfsTiledTab(sender.tab.id), tiled: wfsTiledTab(sender.tab.id) }), () => reply(null));
     return true;
   }
   if (msg.type === 'wfs') {
@@ -123,9 +127,9 @@ function wfsPush(id, state, w) {
   state.max = max;
   const seq = ++state.seq;
   clearTimeout(state.retry);
-  chrome.tabs.query({ windowId: id }).then(async ts => {
+  wfsTiledReady.then(() => chrome.tabs.query({ windowId: id })).then(async ts => {
     if (wfsWindows.get(id) !== state || seq !== state.seq) return;
-    const send = t => chrome.tabs.sendMessage(t.id, { type: 'wfs-max', max: max && !wfsTiledTab(t.id) });
+    const send = t => chrome.tabs.sendMessage(t.id, { type: 'wfs-max', max: max && !wfsTiledTab(t.id), tiled: wfsTiledTab(t.id) });
     const failed = new Set();
     await Promise.all(ts.map(t => send(t).catch(() => failed.add(t.id))));
     if (!failed.size || wfsWindows.get(id) !== state || seq !== state.seq) return;
@@ -155,18 +159,21 @@ chrome.windows.onBoundsChanged.addListener(w => {
 });
 chrome.runtime.onMessageExternal.addListener((msg, sender) => {
   if (sender.id !== VIVALDI_UI || !msg || msg.type !== 'frost-tiled' || typeof msg.windowId !== 'number' || !Array.isArray(msg.tabs)) return;
-  const before = wfsTiled.get(msg.windowId) || new Set();
-  const now = new Set(msg.tabs.filter(Number.isInteger));
-  if (now.size) wfsTiled.set(msg.windowId, now); else wfsTiled.delete(msg.windowId);
-  const changed = [...new Set([...before, ...now])].filter(id => before.has(id) !== now.has(id));
-  if (!changed.length) return;
-  chrome.windows.get(msg.windowId).then(w => {
-    const max = wfsIsMax(w);
-    for (const id of changed) chrome.tabs.sendMessage(id, { type: 'wfs-max', max: max && !now.has(id) }).catch(() => {});
-  }, () => {});
+  wfsTiledReady.then(() => {
+    const before = wfsTiled.get(msg.windowId) || new Set();
+    const now = new Set(msg.tabs.filter(Number.isInteger));
+    if (now.size) wfsTiled.set(msg.windowId, now); else wfsTiled.delete(msg.windowId);
+    wfsTiledSave();
+    const changed = [...new Set([...before, ...now])].filter(id => before.has(id) !== now.has(id));
+    if (!changed.length) return;
+    chrome.windows.get(msg.windowId).then(w => {
+      const max = wfsIsMax(w);
+      for (const id of changed) chrome.tabs.sendMessage(id, { type: 'wfs-max', max: max && !now.has(id), tiled: now.has(id) }).catch(() => {});
+    }, () => {});
+  });
 });
 chrome.windows.onRemoved.addListener(id => {
-  wfsTiled.delete(id);
+  if (wfsTiled.delete(id)) wfsTiledSave();
   clearTimeout(wfsWindows.get(id)?.timer);
   clearTimeout(wfsWindows.get(id)?.retry);
   wfsWindows.delete(id);

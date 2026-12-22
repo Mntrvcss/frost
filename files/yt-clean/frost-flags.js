@@ -22,13 +22,13 @@
       chrome.storage.onChanged.addListener((ch, area) => { if (area === 'local' && ch[C.KEY]) apply(ch[C.KEY].newValue); });
     } catch { /* extension reloaded */ }
   };
-  // YouTube, WhatsApp, X and Twitch need the switches from the start. Every other frame (only the windowed-fullscreen
-  // script reads them there) waits for its first sign of life instead of reading storage on every page load.
+  // YouTube, WhatsApp, X and Twitch need the switches from the start. Every other page (only the windowed-fullscreen
+  // script reads them there) waits for its first sign of life, or a player frame asking, instead of reading storage on every page load.
   if (/(^|\.)(youtube\.com|whatsapp\.com|x\.com|twitch\.tv)$/.test(location.hostname)) start();
   else {
     let began = false;
     const go = () => { if (began) return; began = true; for (const t of EV) window.removeEventListener(t, go, true); start(); };
-    const EV = ['pointermove', 'pointerdown', 'keydown', 'focus', 'touchstart'];
+    const EV = ['pointermove', 'pointerdown', 'keydown', 'focus', 'touchstart', 'ocw-wfs-m'];
     for (const t of EV) window.addEventListener(t, go, { capture: true, passive: true });
   }
 })();
