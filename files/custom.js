@@ -103,7 +103,7 @@
     // Private windows get a root class (CSS and the Start Page mark read it).
     if (w?.incognito || chrome.extension?.inIncognitoContext) { document.documentElement.classList.add('ocw-private'); window.__ocwSyncHomeMark?.(); }
     onBounds(w); restoreRailGroups(w); render();
-    if (libraryAllowed && w.type === 'normal') { initAltMenu().catch(() => {}); initSaveFolder().catch(() => {}); initSearchDefault().catch(() => {}); initPreload().catch(() => {}); initTips().catch(() => {}); initBlocker().catch(() => {}); initTrackerList().catch(() => {}); initWebRtc().catch(() => {}); }
+    if (libraryAllowed && w.type === 'normal') { initAltMenu().catch(() => {}); initSaveFolder().catch(() => {}); initSearchDefault().catch(() => {}); initPreload().catch(() => {}); initTips().catch(() => {}); initBlocker().catch(() => {}); dropTrackerList().catch(() => {}); initWebRtc().catch(() => {}); }
   });
 
   // Vivaldi's built-in blocker: global level "ad_blocking_2" = Block Trackers and Ads (ad_blocking_1 = trackers only).
@@ -124,26 +124,21 @@
     });
   }
 
-  // One extra tracker list: AdGuard Tracking Protection (uBlock-flavoured ABP network rules; covers analytics,
-  // trackers and known fingerprinting scripts). Added once through Vivaldi's own rule-source API, enabled for the
-  // two tracker levels, skipped if a source with the same address already exists. Nothing else is changed.
-  async function initTrackerList() {
-    const marker = 'ocw-trackerlist-v1';
-    const url = 'https://filters.adtidy.org/extension/ublock/filters/3.txt';
+  // Frost used to add AdGuard Tracking Protection as an extra list. It held about 135 MB in the browser process and
+  // blocked almost nothing beyond Vivaldi's own lists, so the copy Frost added is removed, once. Added by hand
+  // later, it stays.
+  async function dropTrackerList() {
+    const marker = 'ocw-trackerlist-v1'; // true: Frost ran the old setup; 'removed': cleaned up
     const cb = window.vivaldi?.contentBlocking;
-    if (!navigator.locks || !cb?.getRuleSources || !cb.addRuleSource || !cb.enableRuleSource) return;
+    if (!navigator.locks || !cb?.getRuleSources || !cb.deleteRuleSource) return;
     await navigator.locks.request(marker, async () => {
       const state = await nativeCall(chrome.storage.local, 'get', marker);
-      if (appearanceDisposed || !state || Object.hasOwn(state, marker)) return;
+      if (appearanceDisposed || state?.[marker] !== true) return;
       const sources = await cb.getRuleSources();
       if (appearanceDisposed || !Array.isArray(sources)) return;
-      await nativeCall(chrome.storage.local, 'set', { [marker]: true });
-      if (sources.some(s => JSON.stringify(s).includes('adtidy.org/extension/ublock/filters/3.txt'))) return;
-      const id = await new Promise(res => cb.addRuleSource(url, false, 'ad_blocking_1',
-        { allow_abp_snippets: false, naked_hostname_is_pure_host: true, pure_host_is_document_block: true, use_whole_document_allow: true },
-        'privacy', made => res(chrome.runtime.lastError ? null : made)));
-      if (id == null) return;
-      for (const level of ['ad_blocking_1', 'ad_blocking_2']) { try { cb.enableRuleSource(id, level); } catch { /* level missing */ } }
+      const ours = sources.find(s => JSON.stringify(s).includes('adtidy.org/extension/ublock/filters/3.txt'));
+      if (ours) await cb.deleteRuleSource(ours.id);
+      await nativeCall(chrome.storage.local, 'set', { [marker]: 'removed' });
     });
   }
 
@@ -9469,7 +9464,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.21';
+    const FROST_VERSION = '1.0.22';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
