@@ -1002,9 +1002,9 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-load[data-load="running"] > i { transform: scaleX(.9); }
 .ocw-load:is([data-load="complete"],[data-load="fade"]) > i { transform: scaleX(1); }
 @media (prefers-reduced-motion: no-preference) {
-  /* Approximate the previous exponential curve without JS writes per frame. */
+  /* Slows down towards the end and then stops: a long tail that nobody sees kept the browser drawing for 16 s. */
   .ocw-load[data-load="running"] > i {
-    transition: transform 16s linear(0, .203 3.125%, .365 6.25%, .597 12.5%, .744 18.75%, .838 25%, .935 37.5%, .974 50%, .996 75%, 1);
+    transition: transform 4s linear(0, .25 12.5%, .45 25%, .72 50%, .9 75%, 1);
   }
   .ocw-load:is([data-load="complete"],[data-load="fade"]) > i { transition: transform 180ms linear; }
 }
@@ -1073,7 +1073,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-dl[data-state="done"] .ocw-dl-arrow { display: none; }
 .ocw-dl[data-state="done"] .ocw-dl-check { display: block; }
 .ocw-dl[data-state="idle"] .ocw-ring-a { stroke: transparent; }
-.ocw-dl[data-ind="true"] .ocw-ring-a { animation: ocw-spin 1s linear infinite; }
+.ocw-dl[data-ind="true"] .ocw-ring-a { animation: ocw-spin 1s steps(20) infinite; }
 @keyframes ocw-spin { to { transform: rotate(270deg); } }
 
 /* Downloads ring (Frost A and D): mounted only while a download runs and for 4 s after, right before the AI/tools cluster. */
@@ -2253,7 +2253,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-us-btn:hover { background: rgb(255 255 255 / 0.11); }
 .ocw-us-btn.ocw-us-pri { background: #a9b8ff; color: #0e1020; }
 .ocw-us-btn.ocw-us-pri:hover { background: #bcc8ff; }
-.ocw-us-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: #a9b8ff; transform-origin: left; animation: ocw-us-count linear forwards; }
+.ocw-us-bar { position: absolute; left: 0; right: 0; bottom: 0; height: 2px; background: #a9b8ff; transform-origin: left; animation: ocw-us-count steps(90) forwards; }
 
 /* Hold Alt: dim and strip */
 .ocw-us-dim { position: fixed; inset: 0; z-index: 2147482900; background: rgb(10 11 18 / 0.42); pointer-events: none; animation: ocw-us-fade 0.14s ease-out; }
@@ -2881,7 +2881,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 .ocw-snd-panel .ocw-snd-names span { font: 400 10.5px/1.3 var(--og-font); color: var(--og-text-3); }
 .ocw-snd-panel .ocw-snd-off .ocw-snd-names b { color: #9a9fab; }
 .ocw-snd-panel .ocw-snd-eq { flex: none; display: inline-flex; align-items: flex-end; gap: 2px; height: 12px; }
-.ocw-snd-panel .ocw-snd-eq i { width: 2px; height: 100%; border-radius: 1px; background: #7ee2b0; transform-origin: bottom; animation: ocw-snd-eq 0.9s ease-in-out infinite; }
+.ocw-snd-panel .ocw-snd-eq i { width: 2px; height: 100%; border-radius: 1px; background: #7ee2b0; transform-origin: bottom; animation: ocw-snd-eq 0.9s steps(4, jump-none) infinite; }
 .ocw-snd-panel .ocw-snd-eq i:nth-child(2) { animation-delay: -0.3s; animation-duration: 0.75s; }
 .ocw-snd-panel .ocw-snd-eq i:nth-child(3) { animation-delay: -0.6s; animation-duration: 1.05s; }
 @keyframes ocw-snd-eq { 0%, 100% { transform: scaleY(0.3); } 50% { transform: scaleY(1); } }
@@ -4575,24 +4575,26 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 }
 .ocw-equalizer-box { display: grid; }
 .ocw-equalizer-box > .ocw-equalizer { grid-area: 1 / 1; }
+/* Endless animations move in steps, about 8 a second. A smooth one keeps the whole browser drawing at the screen's rate
+   (240 times a second on a 240 Hz screen) for as long as something plays, and pages share that same graphics thread. */
 @keyframes ocw-mixer-level {
-  0%, 100% { transform: scaleY(1); }
-  36% { transform: scaleY(.68); }
-  66% { transform: scaleY(.94); }
-  82% { transform: scaleY(.81); }
+  0% { transform: scaleY(1.00); }  7.14% { transform: scaleY(.97); }  14.29% { transform: scaleY(.90); }  21.43% { transform: scaleY(.79); }
+  28.57% { transform: scaleY(.71); }  35.71% { transform: scaleY(.68); }  42.86% { transform: scaleY(.71); }  50% { transform: scaleY(.80); }
+  57.14% { transform: scaleY(.89); }  64.29% { transform: scaleY(.94); }  71.43% { transform: scaleY(.91); }  78.57% { transform: scaleY(.82); }
+  85.71% { transform: scaleY(.83); }  92.86% { transform: scaleY(.94); }
 }
 /* The same wave started at its 36% and 66% steps. Separate delays would wake the main thread once per bar. */
 @keyframes ocw-mixer-level-2 {
-  0%, 100% { transform: scaleY(.68); }
-  30% { transform: scaleY(.94); }
-  46% { transform: scaleY(.81); }
-  64% { transform: scaleY(1); }
+  0% { transform: scaleY(.68); }  7.14% { transform: scaleY(.71); }  14.29% { transform: scaleY(.80); }  21.43% { transform: scaleY(.90); }
+  28.57% { transform: scaleY(.94); }  35.71% { transform: scaleY(.91); }  42.86% { transform: scaleY(.82); }  50% { transform: scaleY(.83); }
+  57.14% { transform: scaleY(.94); }  64.29% { transform: scaleY(1.00); }  71.43% { transform: scaleY(.97); }  78.57% { transform: scaleY(.89); }
+  85.71% { transform: scaleY(.78); }  92.86% { transform: scaleY(.71); }
 }
 @keyframes ocw-mixer-level-3 {
-  0%, 100% { transform: scaleY(.94); }
-  16% { transform: scaleY(.81); }
-  34% { transform: scaleY(1); }
-  70% { transform: scaleY(.68); }
+  0% { transform: scaleY(.94); }  7.14% { transform: scaleY(.89); }  14.29% { transform: scaleY(.81); }  21.43% { transform: scaleY(.85); }
+  28.57% { transform: scaleY(.96); }  35.71% { transform: scaleY(1.00); }  42.86% { transform: scaleY(.96); }  50% { transform: scaleY(.87); }
+  57.14% { transform: scaleY(.77); }  64.29% { transform: scaleY(.70); }  71.43% { transform: scaleY(.68); }  78.57% { transform: scaleY(.72); }
+  85.71% { transform: scaleY(.82); }  92.86% { transform: scaleY(.91); }
 }
 @media (prefers-reduced-motion: no-preference) {
   :root[data-ocw-layout]:not(.ocw-low-effects,.ocw-fx-low,.no-animations) #browser:not(.no-animations,.ocw-low-effects,.ocw-fx-low) .mainbar .ocw-dots .ocw-grid.ocw-snd {
@@ -4602,7 +4604,7 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
       scale: .92;
     }
     &:is([data-state="play"],[data-state="boost"]) .ocw-equalizer {
-      animation: ocw-mixer-level 1.65s ease-in-out infinite;
+      animation: ocw-mixer-level 1.65s step-end infinite;
       &:nth-child(2) { animation-name: ocw-mixer-level-2; }
       &:nth-child(3) { animation-name: ocw-mixer-level-3; }
     }
@@ -5192,8 +5194,8 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
     }
     &::before { width: 5px; height: 6px; right: 5px; }
     @media (prefers-reduced-motion: no-preference) {
-      &::before, &::after { animation: ocw-wave 1.8s ease-in-out infinite; }
-      &::after { animation-delay: .32s; }
+      &::before, &::after { animation: ocw-wave 1.8s steps(8, jump-none) infinite; }
+      &::after { animation-delay: .3375s; }
     }
   }
   & .UrlBar-AddressField.UrlBar-AddressField {
@@ -6376,3 +6378,39 @@ body.ocw-intro-flight:not(:has(.webpageview.active .ocw-home-mark svg)) .ocw-int
 #webpage-stack > .tiled .webpageview.tiled::after { background: rgb(13 14 20 / 0.1) !important; border: 0 !important; box-shadow: none !important; }
 /* Vivaldi pads each tile 1px for its frame; the gap shows a light ring */
 #webpage-stack > .tiled .webpageview.tiled { padding: 0 !important; }
+/* ---- Holiday decoration, December 1 to January 6 (custom.js sets :root.ocw-holiday) ---- */
+.ocw-hol-snow { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; }
+.ocw-hol-cap {
+  position: absolute; left: 0; right: 0; top: -15px; height: 18px; pointer-events: none; transform-origin: 50% 80%;
+  background: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 592 18' preserveAspectRatio='none'%3E%3Cpath fill='%23eef1ff' d='M7 14.5C10 9.5 20 9 32 9.5C52 6 70 8.5 92 9C120 5 150 5.5 176 8.5C204 9.5 226 5 258 5.5C288 4 306 8 334 8.5C360 9 384 5 412 6C440 6.5 456 9.5 480 8.5C506 6 530 6.5 552 9C568 8.5 581 9.5 585 14.5C560 12.5 540 14 516 13C480 15 450 12.5 420 13.5C380 12 350 14.5 310 13C270 14.5 240 12.5 200 13.5C160 12 130 14.5 96 13C66 14.5 40 12.5 7 14.5Z'/%3E%3C/svg%3E") center / 100% 100% no-repeat;
+}
+.ocw-hol-lights { position: fixed; left: 0; top: 0; width: 100vw; height: 28px; z-index: 35; overflow: hidden; pointer-events: none; }
+.ocw-hol-lights :is(i, svg) { position: absolute; inset: 0; width: 100%; height: 100%; }
+:root.ocw-holiday {
+  --ocw-hat: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 40 34'%3E%3Cg transform='rotate(-2 20 28)'%3E%3Cpath fill='%23d6404d' d='M6 26C7.5 14 15 5.5 24.5 4.5C31.5 4 36 8.5 37 16.5C34.5 13.5 32 12.5 30 13C32 17 33 21 33 26Z'/%3E%3Cpath fill='%23b02f3d' d='M30 13C28.5 13.4 27.5 14.5 27 16C29.5 19 30.5 22 30.5 26H33C33 21 32 17 30 13Z'/%3E%3Crect x='3' y='24' width='33' height='7.5' rx='3.75' fill='%23f3f5ff'/%3E%3Ccircle cx='36.5' cy='18' r='3.9' fill='%23f3f5ff'/%3E%3C/g%3E%3C/svg%3E");
+  & .ocw-start .ocw-st-inner { position: relative; z-index: 1; }
+  & .ocw-start .ocw-st-search { position: relative; }
+  & .ocw-home-mark { position: relative; }
+  /* Tilted so its brim covers two arm tips, the top one and the one to its right. It turns around the brim's centre,
+     which sits halfway between both tips. */
+  & .ocw-home-mark::after { content: ""; position: absolute; left: 21.8px; top: -21.1px; width: 46px; height: 39.1px; background: var(--ocw-hat) center / contain no-repeat; transform-origin: 22.4px 31.9px; rotate: 32deg; }
+  & #browser .ocw-rail .ocw-rail-menu { position: relative; }
+  & #browser .ocw-rail .ocw-rail-menu::after { content: ""; position: absolute; left: 12.6px; top: -0.7px; width: 14px; height: 11.9px; background: var(--ocw-hat) center / contain no-repeat; transform-origin: 6.8px 9.7px; rotate: 32deg; pointer-events: none; }
+}
+:root.ocw-holiday[data-ocw-layout] #browser#browser .mainbar .ocw-more::after {
+  content: ""; display: block !important; position: absolute; inset: auto; left: 11.6px; top: -0.6px; width: 14px; height: 11.9px;
+  background: var(--ocw-hat) center / contain no-repeat !important; transform-origin: 6.8px 9.7px; rotate: 32deg; pointer-events: none;
+}
+body.ocw-intro-flight .ocw-home-mark::after { visibility: hidden; }
+:root[data-ocw-scheme="light"].ocw-holiday .ocw-hol-cap { filter: drop-shadow(0 0 1px rgb(50 66 120 / 0.7)); }
+:root[data-ocw-scheme="light"].ocw-holiday .ocw-home-mark::after { filter: drop-shadow(0 0 1px rgb(50 66 120 / 0.7)); }
+/* The page fills the window, or the snow must not cost anything */
+:root.ocw-wfs .ocw-hol-lights, #browser.fullscreen > .ocw-hol-lights, :root.ocw-gaming .ocw-hol-snow { display: none; }
+@media (prefers-reduced-motion: no-preference) {
+  .ocw-hol-cap { animation: ocw-hol-settle 14s steps(28) both; }
+  .ocw-hol-lights i { animation: ocw-hol-twinkle 2.8s steps(6, jump-none) infinite alternate; }
+  .ocw-hol-lights i:nth-of-type(2) { animation-delay: -1.4s; }
+  .ocw-hol-lights i:nth-of-type(3) { animation-delay: -2.3s; }
+}
+@keyframes ocw-hol-settle { from { transform: scaleY(0); } }
+@keyframes ocw-hol-twinkle { from { opacity: 0.28; } }

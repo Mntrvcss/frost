@@ -232,7 +232,7 @@ ytd-playlist-panel-renderer ytd-playlist-panel-video-renderer[selected] #thumbna
     linear-gradient(#fff, #fff) 6px 100% / 3px 100% no-repeat,
     linear-gradient(#fff, #fff) 12px 100% / 3px 50% no-repeat,
     linear-gradient(#fff, #fff) 18px 100% / 3px 80% no-repeat;
-  animation: ocw-yt-eq 0.9s ease-in-out infinite alternate;
+  animation: ocw-yt-eq 0.9s steps(3) infinite alternate;
 }
 }
 @keyframes ocw-yt-eq {

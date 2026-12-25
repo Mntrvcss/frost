@@ -2,7 +2,7 @@
 // Stored as one flat object under chrome.storage.local "frostHelper"; a missing key means ON.
 (() => {
   const PARENT = {
-    hideChips: 'youtube', hideMastheadExtras: 'youtube', hideShareAsk: 'youtube', playlistRows: 'youtube', nextPreviewShuffle: 'youtube',
+    hideChips: 'youtube', hideMastheadExtras: 'youtube', hideShareAsk: 'youtube', playlistRows: 'youtube', nextPreviewShuffle: 'youtube', keepPlaying: 'youtube',
     waGlass: 'whatsapp',
     gmailDark: 'gmail',
     xDock: 'x', xTabsTrends: 'x', xGlass: 'x',

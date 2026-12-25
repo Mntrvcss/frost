@@ -24,8 +24,16 @@
 (() => { try { return (() => {
   if (window.__ocwCleanup) window.__ocwCleanup();
   // Remove leftovers from a run that failed before it could register its cleanup.
-  document.querySelectorAll('.ocw-dots, .ocw-sep, .ocw-winctl, .ocw-hot-zone, .ocw-switcher, .ocw-start, .ocw-title, .ocw-load, .ocw-dl, .ocw-dl-bubble, .ocw-more, .ocw-shield, .ocw-pop, .ocw-split-head, .ocw-split-edge, .ocw-split-handle, .ocw-split-handoff, .ocw-tile-cards, .ocw-split-chips, .ocw-split-dim, .ocw-split-rot, .ocw-sp-pick, .ocw-qs, .ocw-qw, .ocw-qw-catch, .ocw-ed-dd, .ocw-ed-ic, .ocw-ed-right, .ocw-num, .ocw-us-toast, .ocw-us-strip, .ocw-us-dim, .ocw-us-edwrap').forEach(e => e.remove());
+  document.querySelectorAll('.ocw-layer, .ocw-dots, .ocw-sep, .ocw-winctl, .ocw-hot-zone, .ocw-switcher, .ocw-start, .ocw-title, .ocw-load, .ocw-dl, .ocw-dl-bubble, .ocw-more, .ocw-shield, .ocw-pop, .ocw-split-head, .ocw-split-edge, .ocw-split-handle, .ocw-split-handoff, .ocw-tile-cards, .ocw-split-chips, .ocw-split-dim, .ocw-split-rot, .ocw-sp-pick, .ocw-qs, .ocw-qw, .ocw-qw-catch, .ocw-ed-dd, .ocw-ed-ic, .ocw-ed-right, .ocw-num, .ocw-us-toast, .ocw-us-strip, .ocw-us-dim, .ocw-us-edwrap').forEach(e => e.remove());
   const disposers = [];
+  // Everything that comes and goes (menus, fades, cards, dialogs) lives in this one box. Adding or removing a child
+  // of the body itself makes Chromium restyle every other child, and #app holds every open tab: the cost of opening
+  // a menu grew with the number of tabs.
+  const fxLayer = document.createElement('div');
+  fxLayer.className = 'ocw-layer';
+  fxLayer.style.display = 'contents';
+  document.body.appendChild(fxLayer);
+  disposers.push(() => fxLayer.remove());
   // Vivaldi's own internal views (its UI document, panels) stay out of tab lists; real extension
   // pages such as Frost Helper's options are ordinary tabs and need a name and a close button.
   const VIV_ORIGIN = location.origin;
@@ -103,7 +111,7 @@
     // Private windows get a root class (CSS and the Start Page mark read it).
     if (w?.incognito || chrome.extension?.inIncognitoContext) { document.documentElement.classList.add('ocw-private'); window.__ocwSyncHomeMark?.(); }
     onBounds(w); restoreRailGroups(w); render();
-    if (libraryAllowed && w.type === 'normal') { initAltMenu().catch(() => {}); initSaveFolder().catch(() => {}); initSearchDefault().catch(() => {}); initPreload().catch(() => {}); initTips().catch(() => {}); initBlocker().catch(() => {}); dropTrackerList().catch(() => {}); initWebRtc().catch(() => {}); }
+    if (libraryAllowed && w.type === 'normal') { initAltMenu().catch(() => {}); initSaveFolder().catch(() => {}); initSearchDefault().catch(() => {}); initPreload().catch(() => {}); initTips().catch(() => {}); initBlocker().catch(() => {}); dropTrackerList().catch(() => {}); initCloseLast().catch(() => {}); initWebRtc().catch(() => {}); }
   });
 
   // Vivaldi's built-in blocker: global level "ad_blocking_2" = Block Trackers and Ads (ad_blocking_1 = trackers only).
@@ -139,6 +147,23 @@
       const ours = sources.find(s => JSON.stringify(s).includes('adtidy.org/extension/ublock/filters/3.txt'));
       if (ours) await cb.deleteRuleSource(ours.id);
       await nativeCall(chrome.storage.local, 'set', { [marker]: 'removed' });
+    });
+  }
+
+  // Closing the last tab closes its window, whichever way it is closed. Vivaldi's own shortcut kept the window with a
+  // Start Page instead ("Keep Window Open when Last Tab is Closed"). Turned off once; turned back on in Settings, it stays on.
+  const KEEP_WINDOW = 'vivaldi.tabs.never_close_last';
+  async function initCloseLast() {
+    const marker = 'ocw-close-last-v1';
+    const prefs = window.vivaldi?.prefs;
+    if (!navigator.locks || !prefs?.get || !prefs.set) return;
+    await navigator.locks.request(marker, async () => {
+      const state = await nativeCall(chrome.storage.local, 'get', marker);
+      if (appearanceDisposed || !state || Object.hasOwn(state, marker)) return;
+      const cur = await prefs.get(KEEP_WINDOW);
+      if (appearanceDisposed || typeof cur?.value !== 'boolean') return;
+      await nativeCall(chrome.storage.local, 'set', { [marker]: true });
+      if (cur.value) await prefs.set({ path: KEEP_WINDOW, value: false });
     });
   }
 
@@ -567,6 +592,56 @@
   chrome.tabs.onActivated.addListener(onActiveFast);
   disposers.push(() => chrome.tabs.onActivated.removeListener(onActiveFast));
   for (const e of events) chrome.tabs[e].addListener(onTabs);
+  // Vivaldi closes a window when its last tab goes, but two things left one open with nothing in it: a hidden tab
+  // (the Helper's bridge, orphaned by a crash or a restart) and answering "no" to the exit question.
+  const START_URL = 'chrome://vivaldi-webui/startpage';
+  let emptyTimer = 0;
+  const windowTabs = () => chrome.tabs.query({ windowId }).catch(() => null);
+  const dropTabs = tabs => { for (const t of tabs) chrome.tabs.remove(t.id, () => void chrome.runtime.lastError); };
+  // Back in an empty window: give it a tab. Short wait, because a window on its way out can get the focus too.
+  const refillWindow = () => {
+    clearTimeout(emptyTimer);
+    emptyTimer = setTimeout(async () => {
+      if ((await windowTabs())?.length !== 0 || appearanceDisposed) return;
+      stopRefill();
+      chrome.tabs.create({ windowId, url: START_URL, active: true }, () => void chrome.runtime.lastError);
+    }, 300);
+  };
+  const stopRefill = () => { for (const e of ['focus', 'pointerdown']) window.removeEventListener(e, refillWindow, true); };
+  const onLastRemoved = (id, info) => {
+    if (info.isWindowClosing || (info.windowId ?? info.oldWindowId) !== windowId) return;
+    clearTimeout(emptyTimer);
+    // Short wait: a tab that replaces the closed one may be on its way.
+    emptyTimer = setTimeout(async () => {
+      const tabs = await windowTabs();
+      if (!tabs || appearanceDisposed || !tabs.every(isInternalView)) return;
+      if (tabs.length) return dropTabs(tabs);
+      for (const e of ['focus', 'pointerdown']) window.addEventListener(e, refillWindow, true);
+    }, 150);
+  };
+  chrome.tabs.onRemoved.addListener(onLastRemoved);
+  chrome.tabs.onDetached.addListener(onLastRemoved);
+  // The Helper closes its bridge within 8 s. One that is still here after that was left behind, and so was one the
+  // session brought back: it has no opener, and the Helper never closes it.
+  const bridgeTimers = new Set();
+  const dropOldBridges = (wait, isOld) => {
+    const timer = setTimeout(async () => {
+      bridgeTimers.delete(timer);
+      const tabs = await windowTabs(), old = (tabs || []).filter(t => isBridgeUrl(t.pendingUrl || t.url) && isOld(t));
+      if (!old.length || appearanceDisposed) return;
+      if (old.length === tabs.length) await chrome.tabs.create({ windowId, url: START_URL, active: true }).catch(() => {});
+      dropTabs(old);
+    }, wait);
+    bridgeTimers.add(timer);
+  };
+  const onMaybeBridge = tab => { if (tab.windowId === windowId && isBridgeUrl(tab.pendingUrl || tab.url)) dropOldBridges(12000, () => true); };
+  chrome.tabs.onCreated.addListener(onMaybeBridge);
+  dropOldBridges(1000, t => t.openerTabId == null);
+  dropOldBridges(12000, () => true);
+  disposers.push(() => {
+    clearTimeout(emptyTimer); stopRefill(); bridgeTimers.forEach(clearTimeout);
+    chrome.tabs.onRemoved.removeListener(onLastRemoved); chrome.tabs.onDetached.removeListener(onLastRemoved); chrome.tabs.onCreated.removeListener(onMaybeBridge);
+  });
   disposers.push(() => { for (const e of events) chrome.tabs[e].removeListener(onTabs); });
   // onUpdated fires for every title/favicon/status tick: only rebuild for fields the bar draws,
   // and for background tabs only when they are on screen or their tiling changed.
@@ -1250,7 +1325,7 @@
         g.classList.add('ocw-ds-ghost');
         g.setAttribute('inert', '');
         g.setAttribute('aria-hidden', 'true');
-        el.after(g);
+        if (el.parentElement === document.body) fxLayer.append(g); else el.after(g);
         const done = () => g.remove();
         g.addEventListener('animationend', done, { once: true });
         setTimeout(done, 260);
@@ -1266,7 +1341,7 @@
   pop.hidden = true;
   pop.tabIndex = -1;
   pop.setAttribute('role', 'menu');
-  document.body.appendChild(pop);
+  fxLayer.appendChild(pop);
   disposers.push(() => pop.remove());
   let popOwner = null;
   let popAnchor = null;
@@ -2035,7 +2110,7 @@
         (field || cancel).focus();
       }
     };
-    document.body.append(dialog);
+    fxLayer.append(dialog);
     dialog.showModal();
     (field || cancel).focus();
     field?.select?.();
@@ -2466,7 +2541,7 @@
     if (manager.open) {
       manager.close();
       dsRehome();
-      document.body.append(pop);
+      fxLayer.append(pop);
       manager.remove();
     }
     libraryObserver?.disconnect();
@@ -2492,7 +2567,7 @@
     if (!libraryAllowed && section) return openUrl(section === 1 ? 'vivaldi://history' : 'vivaldi://downloads');
     openPop('library', anchor, 320, () => {
       manager.setAttribute('aria-label','Frost library');
-      document.body.append(manager);
+      fxLayer.append(manager);
       manager.append(pop);
       manager.showModal();
       drawLibrary(section, true);
@@ -3334,7 +3409,7 @@
     Object.assign(el.style, px4(r));
     if (f.mark) el.setAttribute('data-mark', '');
     // A layer that is no longer in the document (removed by something else) is never reused.
-    if (!cardLayer?.isConnected) cardLayer = document.body.appendChild(h('div', 'ocw-tile-cards'));
+    if (!cardLayer?.isConnected) cardLayer = fxLayer.appendChild(h('div', 'ocw-tile-cards'));
     cardLayer.append(el);
     return el;
   }
@@ -3761,7 +3836,7 @@
     if (!r || !r.width || motionOff()) return null;
     const el = h('div', 'ocw-split-handoff');
     Object.assign(el.style, { left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px' });
-    document.body.append(el);
+    fxLayer.append(el);
     handoffs.add(el);
     return el;
   }
@@ -3850,7 +3925,7 @@
         target.classList.add('ocw-dragging');
         ghost.append(target.firstElementChild.cloneNode(true),
           Object.assign(h('span'), { textContent: target.getAttribute('aria-label') || 'Tab' }));
-        document.body.append(ghost);
+        fxLayer.append(ghost);
         if (canSplit) {
           // Native tiles are wrapped individually. Their union covers both drop targets.
           const views = tile ? [...document.querySelectorAll(SPLIT_VIEW)] : [];
@@ -3951,7 +4026,7 @@
                 };
                 state.zones = zones;
               }
-              document.body.append(shield);
+              fxLayer.append(shield);
               state.bounds = { left, right: r.right, top: r.top, bottom: r.bottom };
             }
           }
@@ -4824,7 +4899,7 @@
       title.textContent = tab.dataset.previewName;
       domain.textContent = tab.dataset.previewHost;
       card.append(icon, title, domain);
-      document.body.append(card);
+      fxLayer.append(card);
       const r = tab.getBoundingClientRect();
       card.style.left = Math.max(6, Math.min(rail.getBoundingClientRect().right + 6, innerWidth - card.offsetWidth - 6)) + 'px';
       card.style.top = Math.max(44, Math.min(r.top, innerHeight - card.offsetHeight - 8)) + 'px';
@@ -5695,7 +5770,7 @@
   // The welcome card opens it in any layout; elsewhere it belongs to the rail menu.
   function showImportHelp(anyLayout = false) {
     if ((!anyLayout && !usesRail()) || importHelp.open) return;
-    document.body.append(importHelp);
+    fxLayer.append(importHelp);
     importHelp.showModal();
   }
   const frostMark = () => '<svg viewBox="0 0 20 20" aria-hidden="true"><path d="M10 2v16M3 6l14 8M3 14l14-8"/></svg>';
@@ -5789,8 +5864,8 @@
   }
   // ---- Gaming mode: this window only, never persisted. The first activation explains itself in a card. ----
   // CSS (":root.ocw-gaming", last block of custom.css) removes glass blur and Frost animations; the
-  // pauses (page tint, previews, audio meters) read `gaming` directly. Tabs left alone for GAME_IDLE go to sleep
-  // (see gameSleep); media is never touched.
+  // pauses (page tint, previews, audio meters) read `gaming` directly. Idle tabs go to sleep sooner
+  // (see sleepIdleTabs); media is never touched.
   // The "seen" flag is profile-wide. The UI document has no localStorage, so it lives in chrome.storage.local.
   // "-2": the card came to include sleeping tabs, so everyone sees it once more before that starts.
   const GAME_SEEN_KEY = 'ocw-gaming-intro-2';
@@ -5827,11 +5902,22 @@
       for (const rule of rules) if (rule.media && rule.cssRules[0]?.name === 'ocw-gaming') { rule.media.mediaText = on ? 'all' : 'not all'; return; }
     }
   }
-  // Idle tabs are where the memory is (tens of MB each), so gaming mode puts them to sleep. The bar is higher than
-  // for a manual sleep, because nobody confirms: untouched for GAME_IDLE, passes maySleep, and the page itself shows
-  // no typed text, chosen file, playing media or leave warning. A page that cannot be asked stays awake.
-  const GAME_IDLE = 10 * 60e3, GAME_EVERY = 2 * 60e3;
-  let gameTimer = 0, gameSweeping = false;
+  // Idle tabs are where the memory is (tens of MB each), so they are put to sleep: after an hour, or after ten minutes
+  // in gaming mode. The bar is higher than for a manual sleep, because nobody confirms: untouched for that long, passes
+  // maySleep, and the page itself shows no typed text, chosen file, playing media or leave warning. A page that cannot
+  // be asked stays awake. The hour can be turned off in Settings > Layout & appearance; gaming mode keeps its own rule.
+  const GAME_IDLE = 10 * 60e3, GAME_EVERY = 2 * 60e3, IDLE = 60 * 60e3, IDLE_EVERY = 10 * 60e3;
+  const IDLE_KEY = 'ocw-idle-sleep'; // absent = on
+  let sleepTimer = 0, sweeping = false, idleSleep = true;
+  const idleLimit = () => gaming ? GAME_IDLE : idleSleep ? IDLE : 0;
+  const armIdleSleep = () => {
+    clearInterval(sleepTimer);
+    if (idleLimit()) sleepTimer = setInterval(sleepIdleTabs, gaming ? GAME_EVERY : IDLE_EVERY);
+  };
+  const setIdleSleep = value => { idleSleep = value !== false; armIdleSleep(); };
+  chrome.storage.local.get(IDLE_KEY, d => { if (!chrome.runtime.lastError && !appearanceDisposed) setIdleSleep(d?.[IDLE_KEY]); });
+  const onIdleSleep = (changes, area) => { if (area === 'local' && changes[IDLE_KEY]) setIdleSleep(changes[IDLE_KEY].newValue); };
+  chrome.storage.onChanged.addListener(onIdleSleep);
   // Runs inside the page, in every frame.
   function pageIsIdle() {
     if (window.onbeforeunload || document.pictureInPictureElement) return false;
@@ -5851,9 +5937,10 @@
     };
     return document.designMode !== 'on' && clean(document);
   }
-  async function gameSleep(idle = GAME_IDLE) {
-    if (!gaming || gameSweeping || windowId == null) return 0;
-    gameSweeping = true;
+  async function sleepIdleTabs(idle = idleLimit()) {
+    const limit = idleLimit();
+    if (!limit || sweeping || windowId == null) return 0;
+    sweeping = true;
     let slept = 0;
     const ripe = t => maySleep(t) && t.windowId === windowId && Date.now() - t.lastAccessed >= idle;
     try {
@@ -5865,22 +5952,22 @@
           ]);
           if (!frames?.length || !frames.every(f => f.result === true)) continue;
           const live = await chrome.tabs.get(id);
-          if (!gaming || appearanceDisposed) break;
+          if (idleLimit() !== limit || appearanceDisposed) break;
           if (live.url !== url || !ripe(live)) continue;
           await nativeCall(chrome.tabs, 'discard', id);
           slept++;
         } catch { /* closed, moved or not scriptable: leave it awake */ }
       }
     } catch { /* window closing */ }
-    gameSweeping = false;
+    sweeping = false;
     if (slept && !appearanceDisposed) render();
     return slept;
   }
   function setGaming(on) {
     if (gaming === on) return;
     gaming = on;
-    clearInterval(gameTimer);
-    if (on) { gameTimer = setInterval(gameSleep, GAME_EVERY); gameSleep(); }
+    armIdleSleep();
+    if (on) sleepIdleTabs();
     gamingRules(gaming);
     rootCls.toggle('ocw-gaming', gaming);
     syncMenuLabel();
@@ -5943,14 +6030,15 @@
     yes.addEventListener('click', () => close(true));
     addEventListener('keydown', onKey, true);
     gameIntro = { abort: () => close(false) };
-    document.body.append(el);
+    fxLayer.append(el);
     el.showModal();
     yes.focus({ preventScroll: true });
   }
   disposers.push(() => {
     gameIntro?.abort();
-    clearInterval(gameTimer);
+    clearInterval(sleepTimer);
     chrome.storage.onChanged.removeListener(onGameSeen);
+    chrome.storage.onChanged.removeListener(onIdleSleep);
     gamePill.remove();
     gamingRules(false);
     rootCls.remove('ocw-gaming');
@@ -6017,7 +6105,7 @@
     paint();
     addEventListener('keydown', onKey, true);
     panelIntro = { abort: () => close(false, true) };
-    document.body.append(el);
+    fxLayer.append(el);
     el.showModal();
     tiles.find(t => t.tabIndex === 0).focus({ preventScroll: true });
   }
@@ -6157,7 +6245,7 @@
       const el = h('div', 'ocw-split-mask');
       const box = r => { el.style.left = r.left + 'px'; el.style.top = r.top + 'px'; el.style.width = r.width + 'px'; el.style.height = r.height + 'px'; };
       box(from);
-      document.body.append(el);
+      fxLayer.append(el);
       const reduce = gaming || matchMedia('(prefers-reduced-motion: reduce)').matches;
       let grown = Promise.resolve();
       // Every leaving tile is covered by its own page-colour card from the start (under the growing one), so nothing
@@ -6350,7 +6438,7 @@
       else if (e.key === 'Enter') { e.preventDefault(); const x = shown[sel]; if (x) { closeSpPick(); replaceHalf(id, x.id); } }
     });
     draw();
-    document.body.appendChild(el);
+    fxLayer.appendChild(el);
     // Open above the anchor (the card's bottom-right header), kept inside the window.
     const r = anchor.getBoundingClientRect();
     const w = el.offsetWidth, ht = el.offsetHeight;
@@ -6714,7 +6802,7 @@
       // Layout rects and the shield origin, for the live reflow and the landing glide (M5a).
       st.nat = new Map(splitTiles.map(t => [t.id, viewBox(t.view).nat]));
       st.origin = { left, top: r.top };
-      document.body.append(shield);
+      fxLayer.append(shield);
       return true;
     }
     function move(ev) {
@@ -6803,7 +6891,7 @@
     const rects = splitTiles.map(t => viewBox(t.view).nat);
     if (rects.some(r => !r.width || !r.height) || rects.some((r, i) => rects.some((o, j) => j > i && overlaps(r, o)))) return removeSplitUi();
     // Every tile has a hot strip along its own top edge and its chip pair at its own top centre.
-    for (const el of tileEls()) if (!el.isConnected) document.body.append(el);
+    for (const el of tileEls()) if (!el.isConnected) fxLayer.append(el);
     // Clamped to the window so a narrow or resized window never pushes a chip pair past an edge.
     const clampX = (x, halfWidth) => Math.max(8 + halfWidth, Math.min(innerWidth - 8 - halfWidth, x));
     splitTiles.forEach((t, i) => {
@@ -6824,7 +6912,7 @@
     splitRot.toggleAttribute('data-stacked', splitStacked);
     splitRot.style.left = Math.round((splitGeo.x0 + splitGeo.x1) / 2) + 'px';
     splitRot.style.top = Math.round((splitGeo.y0 + splitGeo.y1) / 2) + 'px';
-    if (!splitRot.isConnected) document.body.append(splitRot);
+    if (!splitRot.isConnected) fxLayer.append(splitRot);
   }
   // Tiles can move without a resize event (divider, a tile added or removed, a tree applied, a pushed panel), so
   // every size or style change of the views or their stack schedules one placement per frame. Style changes only
@@ -7052,6 +7140,10 @@
   };
   window.__ocwSyncHomeMark();
   disposers.push(() => { delete window.__ocwSyncHomeMark; document.documentElement.classList.remove('ocw-private'); });
+  // Set by the holiday decoration further down; Home tells it when it comes to the front.
+  let holidaySync = () => {}, holidayOn = true;
+  const HOLIDAY_KEY = 'ocw-holiday'; // absent = on
+  const holidaySeason = (d = new Date()) => d.getMonth() === 11 || (d.getMonth() === 0 && d.getDate() <= 6);
   const START_RE = /^chrome:\/\/(vivaldi-webui\/startpage|newtab)/;
   const realHome = () => start.isConnected &&
     !!start.closest('.webpageview.active.internal .startpage') && rootCls.contains('ocw-d-home');
@@ -7157,6 +7249,7 @@
       stInput.value = '';
       requestAnimationFrame(() => { if (!appearanceDisposed && lastHomeId === t.id) focusHome(); });
     }
+    if (hop || fresh) holidaySync();
   }
   disposers.push(() => { delete layoutRoot.dataset.ocwSurface; rootCls.remove('ocw-d-home', 'ocw-on-bridge'); });
   uiWatch(mountStart);
@@ -7185,6 +7278,153 @@
   chrome.tabs.onActivated.addListener(onStartActivated);
   disposers.push(() => { chrome.tabs.onActivated.removeListener(onStartActivated); start.remove(); markHome(); });
   mountStart();
+
+  // ---- Holiday decoration, December 1 to January 6 ----
+  // Hat on the Frost mark: CSS only. Lights: strips in the empty parts of the bar whose opacity steps in the compositor.
+  // Snow is the only part that draws: 30 times a second, and only while Home is in front, the window has the focus
+  // and gaming mode is off. Out of season or switched off nothing is created.
+  {
+    const snow = h('canvas', 'ocw-hol-snow'), cap = h('span', 'ocw-hol-cap'), lights = h('div', 'ocw-hol-lights');
+    for (const el of [snow, cap, lights]) el.setAttribute('aria-hidden', 'true');
+    const ctx = snow.getContext('2d'), calm = window.matchMedia('(prefers-reduced-motion: reduce)');
+    let on = false, focused = true, W = 0, H = 0, ratio = 1, last = 0, timer = 0, raf = 0, flakes = [], box = null;
+    const rnd = (min, max) => min + Math.random() * (max - min);
+    // One in eight flakes is a small Frost mark; the nearer a dot, the bigger, faster and brighter it is.
+    const flake = (_, i) => {
+      const star = i % 8 === 0, near = Math.random();
+      return { star, x: Math.random(), y: rnd(0, H), sway: rnd(0, 6.3), width: rnd(6, 22), turn: rnd(0, 3),
+        size: star ? rnd(4.5, 8) : 0.8 + near * 1.9, speed: star ? rnd(20, 32) : 13 + near * 30, alpha: star ? rnd(0.5, 0.75) : 0.25 + near * 0.55 };
+    };
+    const live = () => on && !gaming && !saving && !calm.matches && (focused || document.hasFocus()) &&
+      start.isConnected && rootCls.contains('ocw-d-home') && !rootCls.contains('ocw-on-bridge');
+    const draw = now => {
+      raf = 0;
+      const dt = Math.min(0.1, (now - last) / 1000);
+      last = now;
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      ctx.clearRect(0, 0, W, H);
+      ctx.fillStyle = ctx.strokeStyle = appearance.scheme === 'light' ? '#8a9ccc' : '#eef1ff';
+      ctx.lineCap = 'round';
+      ctx.lineWidth = 1.3;
+      for (const f of flakes) {
+        f.y += f.speed * dt; f.sway += dt * 0.6; f.turn += dt * 0.25;
+        if (f.y > H + 10) { f.y = -10; f.x = Math.random(); }
+        const x = f.x * W + Math.sin(f.sway) * f.width;
+        ctx.globalAlpha = f.alpha;
+        ctx.beginPath();
+        if (f.star) {
+          for (let k = 0; k < 3; k++) {
+            const dx = Math.cos(f.turn + k * Math.PI / 3) * f.size, dy = Math.sin(f.turn + k * Math.PI / 3) * f.size;
+            ctx.moveTo(x - dx, f.y - dy); ctx.lineTo(x + dx, f.y + dy);
+          }
+          ctx.stroke();
+        } else { ctx.arc(x, f.y, f.size, 0, 6.3); ctx.fill(); }
+      }
+      if (box) ctx.clearRect(...box); // behind the search box, not behind its text
+      if (live()) timer = setTimeout(() => { raf = requestAnimationFrame(draw); }, 25); // plus up to a frame: about 30 a second
+    };
+    const stop = () => { clearTimeout(timer); cancelAnimationFrame(raf); timer = raf = 0; };
+    const play = () => {
+      stop();
+      if (!on || !W) return;
+      const a = start.getBoundingClientRect(), b = stForm.getBoundingClientRect();
+      box = b.width ? [b.left - a.left, b.top - a.top, b.width, b.height] : null;
+      last = performance.now();
+      if (live() || (calm.matches && !gaming)) raf = requestAnimationFrame(draw); // reduced motion: one still picture
+    };
+    const sized = new ResizeObserver(() => {
+      const w = start.clientWidth, height = start.clientHeight;
+      if (!w || !height || (w === W && height === H && ratio === devicePixelRatio)) return;
+      W = w; H = height; ratio = devicePixelRatio;
+      snow.width = Math.round(W * ratio); snow.height = Math.round(H * ratio);
+      const count = Math.round(Math.max(40, Math.min(110, W * H / 16000)));
+      while (flakes.length < count) flakes.push(flake(null, flakes.length));
+      flakes.length = count;
+      play();
+    });
+
+    // Lights hang between whatever is in the bar: every free stretch of 150px or more gets its own wires.
+    let hung = '', hangTimer = 0;
+    const HUES = ['#ffd08a', '#ff8080', '#7ee2b0', '#8fb4ff'];
+    const hang = () => {
+      const bar = document.querySelector('#browser .mainbar'), host = document.getElementById('browser');
+      if (!on || !bar || !host) return;
+      // The address keeps its place while Home hides it. The sidebar layout stretches it over the whole bar, so there
+      // only its text counts.
+      const field = topLayout() && bar.querySelector('.UrlBar-AddressField');
+      const taken = [...bar.querySelectorAll('button, .ocw-title > *'), field, gamePill, controls, rail, document.querySelector('.window-buttongroup')].map(el => {
+        if (!el || (el !== field && !el.checkVisibility({ opacityProperty: true, visibilityProperty: true }))) return null;
+        const r = el.getBoundingClientRect();
+        return r.width && r.height && r.top < 34 && r.bottom > 4 ? [r.left - 10, r.right + 10] : null;
+      }).filter(Boolean).sort((a, b) => a[0] - b[0]);
+      const gaps = [];
+      let x = 0;
+      for (const [from, to] of [...taken, [innerWidth, innerWidth]]) {
+        if (from - x >= 150) gaps.push([Math.round(x), Math.round(from)]);
+        x = Math.max(x, to);
+      }
+      const key = gaps.join('|');
+      if (lights.parentElement !== host) host.append(lights);
+      if (key === hung) return;
+      hung = key;
+      const bulbs = ['', '', ''];
+      let wire = '', n = 0;
+      for (const [from, to] of gaps) {
+        const count = Math.round((to - from) / 80), w = (to - from) / count;
+        for (let i = 0; i < count; i++) {
+          const a = from + i * w;
+          wire += `M${a} 1Q${a + w / 2} 21 ${a + w} 1`;
+          for (const t of [0.14, 0.38, 0.62, 0.86]) {
+            const bx = (a + w * t).toFixed(1), by = 1 + 40 * t * (1 - t), hue = HUES[n % 4];
+            bulbs[n++ % 3] += `<circle cx="${bx}" cy="${by + 5}" r="6.5" fill="${hue}" opacity=".16"/><rect x="${bx - 1.1}" y="${by - 0.6}" width="2.2" height="2.4" rx=".6" fill="#5b6074"/><ellipse cx="${bx}" cy="${by + 4.6}" rx="2.1" ry="3" fill="${hue}"/>`;
+          }
+        }
+      }
+      lights.innerHTML = `<svg><path d="${wire}" fill="none" stroke="#5b6074"/></svg>` + bulbs.map(b => `<i><svg>${b}</svg></i>`).join('');
+    };
+    const hangSoon = () => { if (!on) return; clearTimeout(hangTimer); hangTimer = setTimeout(hang, 200); };
+    const barSize = new ResizeObserver(hangSoon), barMo = new MutationObserver(hangSoon);
+    uiWatch(hangSoon);
+
+    const sync = () => {
+      const next = holidayOn && holidaySeason() && !appearanceDisposed;
+      if (next !== on) {
+        on = next;
+        rootCls.toggle('ocw-holiday', on);
+        if (on) {
+          start.prepend(snow);
+          stForm.append(cap);
+          sized.observe(start);
+          for (const el of [document.body, controls, rail, dots]) barSize.observe(el);
+          barMo.observe(dots, { childList: true, subtree: true });
+        } else {
+          for (const el of [snow, cap, lights]) el.remove();
+          sized.disconnect(); barSize.disconnect(); barMo.disconnect();
+          clearTimeout(hangTimer);
+          hung = ''; W = 0;
+        }
+      }
+      hangSoon();
+      play();
+    };
+    holidaySync = sync;
+    const onWinFocus = id => { focused = id === windowId; sync(); }; // also notices that the season began or ended
+    const onHolidayPref = (changes, area) => { if (area === 'local' && changes[HOLIDAY_KEY]) { holidayOn = changes[HOLIDAY_KEY].newValue !== false; sync(); } };
+    chrome.windows.onFocusChanged.addListener(onWinFocus);
+    chrome.storage.onChanged.addListener(onHolidayPref);
+    window.addEventListener('ocw-frame-change', sync);
+    calm.addEventListener('change', sync);
+    powerListeners.push(sync);
+    chrome.storage.local.get(HOLIDAY_KEY, d => { if (!chrome.runtime.lastError) holidayOn = d?.[HOLIDAY_KEY] !== false; sync(); });
+    disposers.push(() => {
+      holidaySync = () => {};
+      chrome.windows.onFocusChanged.removeListener(onWinFocus);
+      chrome.storage.onChanged.removeListener(onHolidayPref);
+      window.removeEventListener('ocw-frame-change', sync);
+      calm.removeEventListener('change', sync);
+      holidayOn = false; sync(); stop();
+    });
+  }
 
   // ---- Quick search (Ctrl K) and quick switch (Ctrl Tab) --------------------
   // Both are centered overlays over a scrim. A focused web page swallows key events, so Vivaldi's
@@ -8482,22 +8722,38 @@
       clearTimeout(tintSaveTimer);
       tintSaveTimer = setTimeout(() => { try { chrome.storage.local.set({ [TINT_KEY]: [...tintCache] }); } catch { /* ignore */ } }, 3000);
     };
+    // A site can hold pages of different colors, so each tab also remembers its own.
+    const tabTint = new Map(); // tab id -> [url, color]
+    const knownTint = tab => {
+      const own = tabTint.get(tab?.id);
+      return own && own[0] === tab.url ? own[1] : tintCache.get(originOf(tab?.url));
+    };
+    const tabPut = (tab, c) => {
+      if (!Number.isInteger(tab?.id)) return;
+      tabTint.delete(tab.id); tabTint.set(tab.id, [tab.url, c]);
+      if (tabTint.size > TINT_MAX) tabTint.delete(tabTint.keys().next().value);
+    };
     // earlyExit: the tint was applied while leaving a surface (Settings, Start Page) for a cached web
     // page, before the layout watcher cleared the surface; onFrameChange must not blank --ocw-page then.
     let earlyExit = false;
     // fromTab: the page itself is now shown (tab activation or its address changed), so a cached
     // origin is applied at once even though the previous view was a surface.
-    const tintFromCache = (url, fromTab) => {
-      if (stopped || (surface && !fromTab)) return;
-      const origin = originOf(url);
-      const c = origin && tintCache.get(origin);
-      if (!c) return;
-      tintCache.delete(origin); tintCache.set(origin, c);
+    const tintFromCache = (tab, fromTab) => {
+      if (stopped || (surface && !fromTab)) return false;
+      const origin = originOf(tab.url);
+      const c = origin && knownTint(tab);
+      if (!c) return false;
+      const site = tintCache.get(origin);
+      if (site) { tintCache.delete(origin); tintCache.set(origin, site); }
       if (surface) { surface = ''; lastKey = ''; earlyExit = true; }
       apply(c[0], c[1], c[2]);
+      return true;
     };
     let idleTicks = 0, pageTimer = null, stopped = false;
     let stableRuns = 0, failures = 0;
+    // settled: a page that was already open and whose color is known came to the front. One picture that agrees is
+    // enough, and it can wait until the switch is over. seen: the last color since the page came or changed.
+    let settled = false, seen = null;
     const calm = () => stableRuns >= 3 || failures >= 2;
     // One alarm per window. Keep the watchdog for lost callbacks, not seven
     // empty ticks between probes of a stable or unavailable page.
@@ -8506,7 +8762,7 @@
       if (gaming || stopped || surface || saving || document.hidden) return;
       // Once the color is stable nothing is sampled until a load, navigation, tab switch or theme change.
       if (!force && calm()) return;
-      pageTimer = setTimeout(() => sample(force), force ? 350 : 2500);
+      pageTimer = setTimeout(() => sample(force), !force ? 2500 : settled ? 700 : 350);
     };
     const finish = () => {
       busy = false;
@@ -8530,11 +8786,11 @@
         if (Date.now() < capGate.thumb) { busy = false; clearTimeout(pageTimer); pageTimer = setTimeout(() => sample(force), 200); return; }
         chrome.tabs.query({ active: true, windowId }, tabs => {
           if (epoch !== sampleEpoch) return;
-          capture(epoch, originOf(tabs && tabs[0] && tabs[0].url));
+          capture(epoch, tabs && tabs[0]);
         });
       });
     };
-    const capture = (epoch, origin) => {
+    const capture = (epoch, tab) => {
       try {
         capGate.tint = Date.now() + 3000;
         // Keep JPEG quality high to preserve dark shades.
@@ -8571,11 +8827,15 @@
               let best = null;
               for (const v of counts.values()) if (!best || v.n > best.n) best = v;
               const m = [Math.round(best.r / best.n), Math.round(best.g / best.n), Math.round(best.b / best.n)];
-              const prevC = window.__ocwPageLast && window.__ocwPageLast.color;
-              stableRuns = prevC && Math.abs(prevC[0] - m[0]) + Math.abs(prevC[1] - m[1]) + Math.abs(prevC[2] - m[2]) < 6 ? stableRuns + 1 : 0;
+              const prevC = seen || knownTint(tab);
+              const same = prevC && Math.abs(prevC[0] - m[0]) + Math.abs(prevC[1] - m[1]) + Math.abs(prevC[2] - m[2]) < 6;
+              // Agreeing with the known color counts as earlier pictures; a page that just loaded still gets a second one.
+              stableRuns = !same ? 0 : seen ? stableRuns + 1 : settled ? 3 : 2;
+              seen = m;
               window.__ocwPageLast = { color: m, share: best.n, at: Date.now() };
               apply(m[0], m[1], m[2]);
-              tintPut(origin, m);
+              tintPut(originOf(tab?.url), m);
+              tabPut(tab, m);
             } catch (e) { /* tainted or empty capture: keep the current color */ }
             finally { release(); }
 
@@ -8596,9 +8856,10 @@
       busy = false;
       clearTimeout(pageTimer);
     };
-    const soon = () => {
+    const soon = known => {
       cancelSample();
       stableRuns = failures = 0;
+      settled = known === true; seen = null;
       arm(true);
     };
     powerListeners.push(hidden => hidden ? cancelSample() : soon());
@@ -8619,12 +8880,13 @@
     if (root.dataset?.ocwSurface) onFrameChange();
     const onPageTab = event => {
       if (event.windowId != null && event.windowId !== windowId) return;
-      if (event.tabId != null) { try { chrome.tabs.get(event.tabId, t => { if (!chrome.runtime.lastError && t && t.active) tintFromCache(t.url, true); }); } catch { /* ignore */ } }
+      if (event.tabId == null) { soon(true); return; } // the window got the focus: same page as before
       soon();
+      try { chrome.tabs.get(event.tabId, t => { if (!chrome.runtime.lastError && t && t.active && tintFromCache(t, true) && t.status === 'complete') soon(true); }); } catch { /* ignore */ }
     };
     const onPageUpdated = (id, info, tab) => {
       if (!(tab && tab.active && tab.windowId === windowId)) return;
-      if (info.url) tintFromCache(info.url, true);
+      if (info.url) tintFromCache(tab, true);
       if (info.status === 'complete' || info.url) soon();
     };
     let schemeMq = null;
@@ -9054,7 +9316,7 @@
       clearTimeout(toast.t); toast.t = setTimeout(() => { toastEl.hidden = true; }, ms);
     }
     function copyText(t) {
-      try { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0;left:-999px'; document.body.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) return true; } catch { /* fall through */ }
+      try { const ta = document.createElement('textarea'); ta.value = t; ta.style.cssText = 'position:fixed;opacity:0;left:-999px'; fxLayer.appendChild(ta); ta.select(); const ok = document.execCommand('copy'); ta.remove(); if (ok) return true; } catch { /* fall through */ }
       try { navigator.clipboard.writeText(t); return true; } catch { return false; }
     }
     // Is the user signed in on this site? Looks at the address and whether a sign-in button / the composer is there. No cookies.
@@ -9464,7 +9726,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.22';
+    const FROST_VERSION = '1.0.23';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
@@ -9785,6 +10047,28 @@
       });
       shelfRow.append(shelfBox);
       layoutPage.querySelector('section').append(shelfRow);
+      const idleRow = h('label', 'ocw-about-row', '<span>Sleep idle tabs<small class="ocw-ai-hint">After an hour without use, and they reload when you open them. Pinned tabs and tabs with sound or typed text stay awake.</small></span>');
+      const idleBox = Object.assign(h('input', 'ocw-setting-idle'), { type: 'checkbox', checked: idleSleep });
+      idleBox.onchange = () => chrome.storage.local.set({ [IDLE_KEY]: idleBox.checked }, () => {
+        if (chrome.runtime.lastError) {
+          idleBox.checked = idleSleep;
+          window.__ocwSites?.toast({ title: 'Could not save the idle tabs preference.' });
+        }
+      });
+      idleRow.append(idleBox);
+      layoutPage.querySelector('section').append(idleRow);
+      if (holidaySeason()) {
+        const holidayRow = h('label', 'ocw-about-row', '<span>Holiday decoration<small class="ocw-ai-hint">Snow on the Start Page, lights in the bar and a hat on the Frost mark. Goes away by itself after January 6.</small></span>');
+        const holidayBox = Object.assign(h('input', 'ocw-setting-holiday'), { type: 'checkbox', checked: holidayOn });
+        holidayBox.onchange = () => chrome.storage.local.set({ [HOLIDAY_KEY]: holidayBox.checked }, () => {
+          if (chrome.runtime.lastError) {
+            holidayBox.checked = holidayOn;
+            window.__ocwSites?.toast({ title: 'Could not save the decoration preference.' });
+          }
+        });
+        holidayRow.append(holidayBox);
+        layoutPage.querySelector('section').append(holidayRow);
+      }
       const memoryRow = h('label', 'ocw-about-row', '<span>Memory saver<small class="ocw-ai-hint"></small></span>');
       const memoryBox = Object.assign(h('input', 'ocw-setting-memory'), { type: 'checkbox', disabled: true });
       const memoryHint = memoryRow.querySelector('small');
@@ -10550,7 +10834,7 @@
       get saving() { return saving; },
       state: () => ({ native: true, saving, thumbs: thumbs.size, thumbBytes: totalBytes(thumbs),
         shots: shotStore.size, shotBytes: totalBytes(shotStore) }),
-      gameSleep: idle => gameSleep(idle),
+      sleepIdleTabs: idle => sleepIdleTabs(idle),
       // Compatibility with previous local diagnostic scripts. No forced discards.
       preview: async () => [], run: async () => 0,
     };
@@ -12740,7 +13024,7 @@
         c.append(usTile(s, true), usEl('b', '', s.name), usKeys([s.key], true));
         usHintEl.appendChild(c);
       }
-      document.body.append(usDimEl, usHintEl);
+      fxLayer.append(usDimEl, usHintEl);
     }
     function usHintHide() {
       clearTimeout(usHoldTimer);
@@ -13085,7 +13369,7 @@
       };
       dfl = { form, card, prev: document.activeElement, onKey };
       document.addEventListener('keydown', onKey, true);
-      document.body.appendChild(card);
+      fxLayer.appendChild(card);
       document.documentElement.classList.add('ocw-dfl-on');
       pri.focus({ preventScroll: true });
     };

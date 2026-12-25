@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "incognito": "not_allowed",
   "name": "Frost Helper",
-  "version": "1.18.0",
+  "version": "1.19.0",
   "description": "Frost: page polish, sound mixer and windowed fullscreen",
   "content_scripts": [
     {
@@ -36,6 +36,17 @@
       "js": [
         "yt-polish.js"
       ]
+    },
+    {
+      "matches": [
+        "https://www.youtube.com/*",
+        "https://music.youtube.com/*"
+      ],
+      "js": [
+        "yt-keep.js"
+      ],
+      "world": "MAIN",
+      "run_at": "document_start"
     },
     {
       "matches": [

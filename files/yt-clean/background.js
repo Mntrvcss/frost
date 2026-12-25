@@ -59,27 +59,41 @@ chrome.runtime.onMessageExternal.addListener((msg, sender, reply) => {
     });
   }
   if (msg.type === 'snd-auto') chrome.storage.local.set({ sndAuto: !!msg.on });
-  if (msg.type === 'snd-undo') {
-    sndSuppressUntil = Date.now() + 4000;
-    for (const [id, how] of sndHeld) {
-      if (how === 'muted') chrome.tabs.update(id, { muted: false }).catch(() => {});
-      else sndTell(id, { type: 'snd-resume' });
-    }
-    sndHeld.clear();
-  }
+  if (msg.type === 'snd-undo') sndRelease();
 });
+function sndRelease() {
+  sndSuppressUntil = Date.now() + 4000;
+  for (const [id, how] of sndHeld) {
+    if (how === 'muted') chrome.tabs.update(id, { muted: false }).catch(() => {});
+    else sndTell(id, { type: 'snd-resume' });
+  }
+  sndHeld.clear();
+}
 
+// A message ping must not stop the music. Chat and mail pages only count once they keep sounding (a call, a video);
+// anywhere else, a sound that ends within a few seconds gives the others back their turn.
+const SND_CHAT = /(^|\.)(whatsapp\.com|mail\.google\.com|calendar\.google\.com|discord\.com|slack\.com|telegram\.org|messenger\.com|outlook\.(live|office)\.com|teams\.(microsoft|live)\.com)$/;
+let sndBy = null; // { id, at }: the tab the others were paused for
 // When a tab starts making sound, pause (or mute, for media we cannot pause) the others.
 // Only wake for audible changes (Chromium 117+ event filters).
 chrome.tabs.onUpdated.addListener(async (tabId, change, tab) => {
   if (change.audible === true) sndInject(tabId); // on demand: only tabs that actually make sound get the script
+  if (change.audible === false && sndBy?.id === tabId) {
+    if (Date.now() - sndBy.at < 10000 && sndHeld.size) sndRelease();
+    sndBy = null;
+  }
   if (change.audible !== true || Date.now() < sndSuppressUntil) return;
   if (sndHeld.has(tabId)) sndHeld.delete(tabId);
   const { sndAuto } = await sndStore();
   if (!sndAuto) return;
+  if (SND_CHAT.test(hostOf(tab.url))) {
+    await new Promise(done => setTimeout(done, 5000));
+    if (!(await chrome.tabs.get(tabId).catch(() => null))?.audible || Date.now() < sndSuppressUntil) return;
+  }
   const others = (await chrome.tabs.query({ audible: true })).filter(t => t.id !== tabId && !t.mutedInfo?.muted);
   if (!others.length) return;
   sndHeld.clear();
+  sndBy = { id: tabId, at: Date.now() };
   const held = [];
   for (const t of others) {
     const r = await sndTell(t.id, { type: 'snd-pause' });

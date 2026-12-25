@@ -9,7 +9,8 @@
       ['hideMastheadExtras', 'Hide voice search, Create and notifications'],
       ['hideShareAsk', 'Hide Share and Ask below videos'],
       ['playlistRows', 'Round playlist rows and highlight the current video'],
-      ['nextPreviewShuffle', 'Show the next video and Shuffle', 'When a playlist is collapsed'] ] },
+      ['nextPreviewShuffle', 'Show the next video and Shuffle', 'When a playlist is collapsed'],
+      ['keepPlaying', 'Keep playing while you are away', 'YouTube and YouTube Music no longer pause when you do not touch the page'] ] },
     { id: 'whatsapp', title: 'WhatsApp', sub: 'Chat appearance and notifications',
       icon: '<path d="M4 17a9 9 0 1 1 3 3l-5 2Z" fill="#168855" stroke="none"/><path stroke="white" stroke-width="2.6" d="m9 8-1 1q1 5 7 7l1-1M9 8l1 2m6 5-2-1"/>', rows: [
       ['waGlass', 'Use glass cards and wallpaper'] ] },
