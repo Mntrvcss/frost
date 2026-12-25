@@ -10,8 +10,9 @@
     soundBoost: 'soundEnabled',
     wfsHint: 'wfsEnabled',
     aiPill: 'aiEnabled',
+    linkConnect: 'linkPreload',
   };
-  const MASTERS = ['youtube', 'whatsapp', 'gmail', 'x', 'twitch', 'soundEnabled', 'wfsEnabled', 'aiEnabled', 'earlyDark'];
+  const MASTERS = ['youtube', 'whatsapp', 'gmail', 'x', 'twitch', 'soundEnabled', 'wfsEnabled', 'aiEnabled', 'linkPreload', 'earlyDark'];
   const KEYS = [...MASTERS, ...Object.keys(PARENT)];
   const val = (s, k) => !s || s[k] !== false;
   // Features that are effectively off: "Everything" off, own switch off, or the site master off.

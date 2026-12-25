@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "incognito": "not_allowed",
   "name": "Frost Helper",
-  "version": "1.19.0",
+  "version": "1.21.2",
   "description": "Frost: page polish, sound mixer and windowed fullscreen",
   "content_scripts": [
     {
@@ -121,6 +121,15 @@
       ],
       "js": [
         "ai-pill.js"
+      ],
+      "run_at": "document_idle"
+    },
+    {
+      "matches": [
+        "<all_urls>"
+      ],
+      "js": [
+        "link-preload.js"
       ],
       "run_at": "document_idle"
     },

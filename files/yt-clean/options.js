@@ -34,6 +34,9 @@
     { id: 'aiEnabled', title: 'AI', sub: 'Use the side panel and Ask AI with your account on the provider’s website',
       icon: '<path d="M10 3q1 8 8 10-7 1-8 9-2-8-8-9 7-2 8-10ZM19 2v6m-3-3h6"/>', rows: [
       ['aiPill', 'Show tools when selecting text', 'Ask AI, Explain, Summarize, Translate and Copy'] ] },
+    { id: 'linkPreload', title: 'Faster links', sub: 'Start loading a page of the same site while the pointer rests on its link',
+      icon: '<path d="M13 2 5 13.5h6L10 22l9-12h-6.5Z"/>', rows: [
+      ['linkConnect', 'Connect early to other sites', 'Nothing is loaded, but the site sees a connection from you even if you do not click'] ] },
     { id: 'earlyDark', title: 'Dark first paint', sub: 'Dark pages start dark instead of flashing white while they load',
       icon: '<path d="M20 14.5A8.5 8.5 0 1 1 9.5 4a7 7 0 0 0 10.5 10.5Z"/>', rows: [] },
   ];

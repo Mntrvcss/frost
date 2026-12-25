@@ -2353,6 +2353,7 @@
       openShelfUrl(item.url, e.ctrlKey || e.metaKey);
     });
     if (item.url) {
+      readyGoals.set(b, () => ({ url: item.url, known: true }));
       b.append(shelfFavicon(item, name));
       b.addEventListener('mousedown', e => { if (e.button === 1) e.preventDefault(); });
       b.addEventListener('auxclick', e => { if (e.button === 1) { e.preventDefault(); openUrl(item.url); } });
@@ -4202,7 +4203,8 @@
   // transform-animate) > on(page margin committed, transform dropped) and back
   // via hold(margin turned into the same transform) > out. The webview is only
   // resized at the "on"/"hold" swaps, never per frame.
-  const PUSH_MS = 220;
+  const PUSH_MS = 150; // opening; closing takes 110 (custom.css, --push-in)
+  const LEAVE_PAGE = 120, LEAVE_PANEL = 200; // how long the pointer may be outside before the panel closes
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let pushCancel = null;
   let pushByHover = false; // opened from the left edge: closes again when the pointer leaves
@@ -4232,7 +4234,7 @@
     if (!on) { if (!(panelOver && pushOpen())) pushShield.remove(); return; }
     attachShield();
   }
-  pushShield.onmouseenter = () => { clearTimeout(shieldTimer); shieldTimer = setTimeout(() => { if (pushByHover) dismissRail(); }, 250); };
+  pushShield.onmouseenter = () => { clearTimeout(shieldTimer); shieldTimer = setTimeout(() => { if (pushByHover) dismissRail(); }, LEAVE_PAGE); };
   pushShield.onmouseleave = () => clearTimeout(shieldTimer);
   pushShield.onpointerdown = e => { e.preventDefault(); if (pushByHover || panelOver) dismissRail(); };
   disposers.push(() => { clearTimeout(shieldTimer); pushShield.remove(); });
@@ -4369,7 +4371,7 @@
       if (splitDrag || held() || rail.matches(':hover,:focus-within') || railEdge.matches(':hover') || rail.contains(popAnchor) ||
           document.querySelector('.ocw-ws-picker:not([hidden]),.ocw-arch-panel:not([hidden])')) return;
       dismissRail();
-    }, 400);
+    }, LEAVE_PANEL);
   }
   function peekRail() {
     if (!usesRail() || !rootCls.contains('ocw-rail-folded')) return;
@@ -4748,7 +4750,8 @@
         try {
           // Vivaldi replaces the guest with a new numeric ID. Refresh from the
           // actual window; never infer failure or retry using the old ID.
-          await nativeCall(chrome.tabs, 'discard', live.id);
+          const asleep = await nativeCall(chrome.tabs, 'discard', live.id);
+          sleptByHand.add(asleep?.id ?? live.id);
           if (!appearanceDisposed) render();
         } catch { throw new RangeError('Vivaldi could not put this tab to sleep.'); }
       }, null, anchor);
@@ -5045,6 +5048,25 @@
       if (tab.active) row.scrollIntoView({ block: 'nearest' });
     }
   }
+  // Rows glide to their new place when a few of them come or go. Read only when the list really changes, never for a
+  // title or an icon, and only what is on screen moves. Returns the step to run once the list is updated.
+  function glideRows(ordered) {
+    const rows = [...railRows.children].filter(r => r.dataset.id), next = ordered.filter(t => !t.header).map(t => String(t.id));
+    if (!rows.length || splitDrag || motionOff() || rows.length === next.length && rows.every((r, i) => r.dataset.id === next[i])) return null;
+    const known = new Set(rows.map(r => r.dataset.id)), fresh = next.filter(id => !known.has(id)).length;
+    if (fresh + rows.length - (next.length - fresh) > 4) return null; // another workspace: a different list, not a change
+    const tops = new Map([...railRows.children].map(r => [r, r.getBoundingClientRect().top]));
+    return () => {
+      const { top, bottom } = railRows.getBoundingClientRect(), o = { duration: 130, easing: 'cubic-bezier(0.2, 0.8, 0.2, 1)' };
+      for (const r of railRows.children) r.glide?.cancel();
+      const now = [...railRows.children].map(r => [r, r.getBoundingClientRect().top]);
+      for (const [r, y] of now) {
+        const was = tops.get(r);
+        if (was === y || Math.max(y, was ?? y) < top - 40 || Math.min(y, was ?? y) > bottom) continue;
+        r.glide = r.animate(was === undefined ? [{ opacity: 0, transform: 'translateY(-8px)' }, {}] : [{ transform: `translateY(${was - y}px)` }, {}], o);
+      }
+    };
+  }
   function renderRail(pages) {
     if (appearanceDisposed || !usesRail()) return;
     if (undoBox.isConnected && undoBox.dataset.workspace !== (window.__ocwWs?.active() || 'main')) undoBox.remove();
@@ -5054,6 +5076,7 @@
       railSitesKey = signature;
       apps.replaceChildren(...sites.map(site => {
         const btn = railAction('ocw-rail-app', site.name, () => visitPin(site));
+        readyGoals.set(btn, () => siteGoal(site));
         const menu = e => {
           e.preventDefault(); e.stopPropagation();
           railPopup(btn, 'pin', () => railItem('Unpin site', '', () => setPin(webUrl(site.url).origin, false), AI.x));
@@ -5078,6 +5101,7 @@
     });
     // Keep live rows keyed: title updates must not rebuild the whole list or steal focus.
     const { ordered, membership } = orderedRail(pages);
+    const glide = glideRows(ordered);
     const old = new Map([...railRows.children].filter(row => row.dataset.id).map(row => [row.dataset.id, row]));
     let cursor = railRows.firstElementChild;
     for (const tab of ordered) {
@@ -5109,6 +5133,7 @@
       syncRailRow(row, tab);
     }
     for (const row of old.values()) row.remove();
+    glide?.();
     if (splitDrag && !splitDrag.target.isConnected) endTabDrag();
     if (previewTarget && !previewTarget.isConnected) hideRailPreview();
     const items = railRows.querySelectorAll('.ocw-rail-tab,.ocw-rail-group');
@@ -5944,7 +5969,8 @@
     let slept = 0;
     const ripe = t => maySleep(t) && t.windowId === windowId && Date.now() - t.lastAccessed >= idle;
     try {
-      for (const { id, url } of (await chrome.tabs.query({ windowId })).filter(ripe)) {
+      const all = await chrome.tabs.query({ windowId }), kept = new Set(mayPrepare() ? readyTabs(all) : []);
+      for (const { id, url } of all.filter(t => ripe(t) && !kept.has(t))) {
         try {
           const frames = await Promise.race([
             chrome.scripting.executeScript({ target: { tabId: id, allFrames: true }, world: 'MAIN', func: pageIsIdle }),
@@ -5963,8 +5989,155 @@
     if (slept && !appearanceDisposed) render();
     return slept;
   }
+  // ---- Ahead of the click: what the user is about to open is made ready a moment earlier. One switch (Settings >
+  // Layout & appearance), and nothing of this in gaming mode or private windows. ----
+  // - A sleeping tab wakes when the pointer rests on it or a list selects it. One put to sleep by hand stays asleep.
+  // - Tabs of pinned and shortcut sites wake after start, one by one, and are left out of the idle sleep.
+  // - The connection to the site under the pointer, or selected in the address list, is opened (about 75-120 ms less on
+  //   a first visit). Chromium keeps the connections of each site apart, so the interface cannot open one that a tab
+  //   will use; a hidden view with a blank local document that belongs to the site can. Nothing of the site is loaded.
+  const READY_KEY = 'ocw-get-ready'; // absent = on
+  const READY_REST = 120, READY_TABS = 4, READY_RAM = 16, CONN_KEEP = 2 * 60e3, VIEW_KEEP = 30e3;
+  let readyOn = true, readyView = null, viewNext = null, viewTimer = 0, wakeTimer = 0;
+  const readyTimers = {}, connected = new Map(), readyGoals = new WeakMap(), sleptByHand = new Set();
+  const mayPrepare = () => readyOn && !gaming && libraryAllowed && !appearanceDisposed;
+  const siteMatch = (site, url) => { const hn = host({ url: url || '' }); return !!hn && (hn === site.host || hn.endsWith('.' + site.host)); };
+  const readySites = () => [...pinnedSites(), ...(window.__ocwSites?.list() || [])];
+  // The last used tab of each site, plus pinned tabs.
+  function readyTabs(tabs) {
+    const recent = tabs.filter(t => !window.__ocwWs?.other(t)).sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0));
+    return [...new Set([...recent.filter(t => t.pinned), ...readySites().map(s => recent.find(t => siteMatch(s, t.url))).filter(Boolean)])];
+  }
+  function wakeTab(id) {
+    const t = tabsById.get(id);
+    if (t?.discarded && !t.active && !sleptByHand.has(id)) chrome.tabs.reload(id, () => void chrome.runtime.lastError);
+  }
+  function dropView() { clearTimeout(viewTimer); readyView?.remove(); readyView = null; }
+  function showView() {
+    const base = viewNext[0] + '/', links = viewNext.map(o => '<link rel="preconnect" href="' + o + '">').join('');
+    try {
+      readyView.loadDataWithBaseUrl('data:text/html,' + encodeURIComponent('<link rel="icon" href="data:,">' + links), base, base);
+      for (const o of viewNext) connected.set(o, Date.now());
+    } catch { /* view gone */ }
+  }
+  async function connectTo(url, known) {
+    let u;
+    try { u = new URL(url); } catch { return; }
+    if (u.protocol !== 'https:' || Date.now() - (connected.get(u.origin) || 0) < CONN_KEEP) return;
+    // A half-typed address may be somebody else's site: only places already visited. The visited address may differ
+    // from the typed one in "www." (one redirects to the other), so both are opened.
+    const origins = new Set([u.origin]);
+    if (!known) {
+      const bare = x => x.host.replace(/^www\./, '');
+      const seen = await nativeCall(chrome.history, 'search', { text: bare(u), maxResults: 20, startTime: 0 }).catch(() => []);
+      const same = (seen || []).map(i => webUrl(i.url)).filter(x => x?.protocol === 'https:' && bare(x) === bare(u));
+      if (!mayPrepare() || !same.length) return;
+      origins.add(same[0].origin);
+    }
+    // The view takes a page only after its own first load; the last one asked for meanwhile wins.
+    viewNext = [...origins];
+    clearTimeout(viewTimer);
+    viewTimer = setTimeout(dropView, VIEW_KEEP);
+    if (readyView) { if (readyView.dataset.ready) showView(); return; }
+    const view = readyView = h('webview', 'ocw-ready-view');
+    view.setAttribute('aria-hidden', 'true');
+    view.tabIndex = -1;
+    view.addEventListener('loadstop', () => { view.dataset.ready = '1'; if (view === readyView) showView(); }, { once: true });
+    view.src = 'about:blank';
+    document.body.append(view);
+  }
+  // goal: { tabs: [ids] } or { url, known }. Each source (pointer, list, search) replaces its own previous goal only.
+  function getReady(source, goal, el) {
+    clearTimeout(readyTimers[source]);
+    if (goal && mayPrepare()) readyTimers[source] = setTimeout(() => {
+      // Moving onto the page sends no event here (it is a separate view), but it does end the hover.
+      if (!mayPrepare() || (el && !el.matches(':hover'))) return;
+      if (goal.tabs) goal.tabs.forEach(wakeTab); else connectTo(goal.url, goal.known);
+    }, READY_REST);
+  }
+  const siteGoal = site => {
+    const [open] = [...tabsById.values()].filter(t => !window.__ocwWs?.other(t) && siteMatch(site, t.url)).sort((a, b) => a.discarded - b.discarded);
+    return open ? { tabs: [open.id] } : { url: site.url, known: true };
+  };
+  const onReadyOver = e => {
+    const el = e.pointerType === 'mouse' && e.target.closest?.('.ocw-a-tab,.ocw-rail-tab,.ocw-rail-app,.ocw-shelf-item');
+    const id = el && Number(el.dataset.id || el.parentNode.dataset.id);
+    getReady('pointer', !el ? null : readyGoals.get(el)?.() || (el.parentNode.splitIds ? { tabs: el.parentNode.splitIds } : id ? { tabs: [id] } : null), el);
+  };
+  document.addEventListener('pointerover', onReadyOver, { capture: true, passive: true });
+  // The Helper reports a link to another site under the pointer.
+  const onLinkNear = (msg, sender) => {
+    if (msg?.type === 'link-near' && sender.tab?.windowId === windowId && mayPrepare()) connectTo(String(msg.origin), true);
+  };
+  chrome.runtime.onMessageExternal?.addListener(onLinkNear);
+  async function wakeSites() {
+    if (!mayPrepare() || !(navigator.deviceMemory >= READY_RAM)) return;
+    try {
+      const tabs = await chrome.tabs.query({ windowId });
+      if (tabs.some(t => t.active && t.status === 'loading')) { wakeTimer = setTimeout(wakeSites, 2000); return; }
+      for (const { id } of readyTabs(tabs).filter(t => t.discarded && !t.active).slice(0, READY_TABS)) {
+        if (!mayPrepare()) return;
+        wakeTab(id);
+        for (let i = 0; i < 20; i++) {
+          await new Promise(r => setTimeout(r, 500));
+          if ((await chrome.tabs.get(id)).status === 'complete') break;
+        }
+      }
+    } catch { /* window or tab closing */ }
+  }
+  const setReady = value => { readyOn = value !== false; if (!readyOn) dropView(); };
+  chrome.storage.local.get(READY_KEY, d => {
+    if (chrome.runtime.lastError || appearanceDisposed) return;
+    setReady(d?.[READY_KEY]);
+    wakeTimer = setTimeout(wakeSites, 6000);
+  });
+  const onReadyPref = (changes, area) => { if (area === 'local' && changes[READY_KEY]) setReady(changes[READY_KEY].newValue); };
+  chrome.storage.onChanged.addListener(onReadyPref);
+  const onWoken = info => sleptByHand.delete(info.tabId);
+  chrome.tabs.onActivated.addListener(onWoken);
+  disposers.push(() => {
+    document.removeEventListener('pointerover', onReadyOver, { capture: true });
+    chrome.storage.onChanged.removeListener(onReadyPref);
+    chrome.tabs.onActivated.removeListener(onWoken);
+    chrome.runtime.onMessageExternal?.removeListener(onLinkNear);
+    clearTimeout(wakeTimer);
+    for (const k in readyTimers) clearTimeout(readyTimers[k]);
+    dropView();
+  });
+  // Buttons that open something answer when pressed, not when released. Tabs do not: they can be dragged onto the page
+  // to split, and the page of the dragged tab would show for 120-180 ms at the start of every drag.
+  const PRESS = '.ocw-a-plus,.ocw-more,.ocw-snd,.ocw-arch,.ocw-ai-btn,.ocw-site,.ocw-rail-menu,.ocw-rail-new,.ocw-rail-library,.ocw-rail-create';
+  let pressed = null, downEl = null;
+  const lift = () => { downEl?.classList.remove('ocw-down'); downEl = null; };
+  const onLift = e => { if (e.isTrusted && (e.type !== 'pointerover' || !e.buttons)) lift(); };
+  const LIFT = ['pointerup', 'pointercancel', 'pointerover'];
+  const onPress = e => {
+    if (!e.isTrusted) return; // clickNative's own sequence
+    pressed = null; lift();
+    if (e.button || e.pointerType !== 'mouse' || e.ctrlKey || e.shiftKey || e.altKey || e.metaKey) return;
+    const b = e.target.closest?.(PRESS);
+    if (!b || b.disabled) return;
+    pressed = downEl = b;
+    b.classList.add('ocw-down'); // click() ends :active, so the pressed look needs its own mark
+    b.click();
+  };
+  // The press already ran it: the browser must not move the focus back to the button or click it again.
+  const onPressDown = e => { if (pressed?.contains(e.target)) e.preventDefault(); };
+  const onPressClick = e => { if (pressed && e.detail && pressed.contains(e.target)) { pressed = null; e.preventDefault(); e.stopImmediatePropagation(); } };
+  document.addEventListener('pointerdown', onPress, true);
+  document.addEventListener('mousedown', onPressDown, true);
+  document.addEventListener('click', onPressClick, true);
+  for (const t of LIFT) document.addEventListener(t, onLift, true);
+  disposers.push(() => {
+    for (const t of LIFT) document.removeEventListener(t, onLift, true);
+    lift();
+    document.removeEventListener('pointerdown', onPress, true);
+    document.removeEventListener('mousedown', onPressDown, true);
+    document.removeEventListener('click', onPressClick, true);
+  });
   function setGaming(on) {
     if (gaming === on) return;
+    if (on) dropView();
     gaming = on;
     armIdleSleep();
     if (on) sleepIdleTabs();
@@ -7728,7 +7901,9 @@
     !/\S{22}|\b(?:pass(?:word|code)?|secret|token|bearer|api ?key|private key|pin|otp|localhost|https?|www)\b/i.test(q);
   let sugWarmAt = 0;
   // Warm the connection to the suggestion host (a bare HEAD: no query text leaves the browser).
+  const searchGoal = () => useGoogle() ? { url: 'https://www.google.com/', known: true } : null;
   function sugWarm() {
+    getReady('search', searchGoal());
     if (Date.now() - sugWarmAt < 30000 || !useGoogle() || searchPref.suggest !== true) return;
     sugWarmAt = Date.now();
     fetch('https://suggestqueries.google.com/', { method: 'HEAD', mode: 'no-cors', credentials: 'omit', cache: 'no-store', referrerPolicy: 'no-referrer' }).catch(() => {});
@@ -7757,6 +7932,7 @@
         opts.input.setAttribute('aria-activedescendant', active.id);
       }
       if (st.sel || st.scrolled) { active.scrollIntoView({ block: 'nearest' }); st.scrolled = true; }
+      getReady('list', st.rows[st.sel].goal);
     }
     function rowEl(r) {
       const el = h('div', 'ocw-qs-row');
@@ -7865,9 +8041,9 @@
       const openUrls = new Set(tabs.map(t => t.url));
       const seen = new Set();
       m.hist = m.raw.hist.filter(i => i.url && !openUrls.has(i.url) && !seen.has(i.url) && seen.add(i.url)).slice(0, opts.limits.hist)
-        .map(i => ({ key: 'h:' + i.url, icon: favicon(i.url), title: qspClean(i.title || i.url), hl: m.q, subUrl: i.url, right: QI.clock, run: alt => nav(i.url, alt) }));
+        .map(i => ({ key: 'h:' + i.url, icon: favicon(i.url), title: qspClean(i.title || i.url), hl: m.q, subUrl: i.url, right: QI.clock, goal: { url: i.url, known: true }, run: alt => nav(i.url, alt) }));
       m.marks = m.raw.marks.filter(b => b.url).slice(0, opts.limits.marks)
-        .map(b => ({ key: 'b:' + b.url, icon: favicon(b.url), title: qspClean(b.title || b.url), hl: m.q, subUrl: b.url, right: QI.star, run: alt => nav(b.url, alt) }));
+        .map(b => ({ key: 'b:' + b.url, icon: favicon(b.url), title: qspClean(b.title || b.url), hl: m.q, subUrl: b.url, right: QI.star, goal: { url: b.url, known: true }, run: alt => nav(b.url, alt) }));
     }
     // Home only. Do not start the shared native omnibox or send URLs, credentials or IDs.
     let suggestTimer, request;
@@ -7884,7 +8060,7 @@
       for (const title of titles) {
         if (typeof title !== 'string' || !title.trim() || title.length > 120 || /[\p{C}<>]/u.test(title) || seen.has(title.toLowerCase())) continue;
         seen.add(title.toLowerCase());
-        out.push({ source: 'google', key: 'google:' + title, title, sub: surface === 'home' ? 'Google' : '', icon: QI.search,
+        out.push({ source: 'google', key: 'google:' + title, title, goal: searchGoal(), sub: surface === 'home' ? 'Google' : '', icon: QI.search,
           run: alt => { if (useGoogle() && searchPref.suggest === true) nav(googleUrl(title), alt); } });
         if (out.length === 5) break;
       }
@@ -7963,7 +8139,7 @@
         const s = siteOf(t);
         const subUrl = opts.input ? host(t) : t.url || '';
         const title = opts.input ? previewText(t, t.pendingUrl || t.url || '').fullName : label(t);
-        return { key: 'tab:' + t.id, icon: favOf(t), title: qspClean(title), hl: q, subUrl, right: s ? qspKey('Alt ' + s.key) : 'Switch', run: () => { opts.close(); chrome.tabs.update(t.id, { active: true }); } };
+        return { key: 'tab:' + t.id, icon: favOf(t), title: qspClean(title), hl: q, subUrl, right: s ? qspKey('Alt ' + s.key) : 'Switch', goal: { tabs: [t.id] }, run: () => { opts.close(); chrome.tabs.update(t.id, { active: true }); } };
       };
       let openTabs;
       if (q) {
@@ -7978,7 +8154,7 @@
         .map(s => [s, Math.max(fuzzy(q, s.name), fuzzy(q, s.host) * 0.8)])
         .filter(([, sc]) => sc > (q.length < 3 ? 150 : 6))
         .sort((a, b) => b[1] - a[1]).slice(0, 3)
-        .map(([s]) => ({ key: 'site:' + s.key, icon: favOf({ url: s.url }), title: s.name, hl: q, sub: 'Site shortcut', right: qspKey('Alt ' + s.key, true),
+        .map(([s]) => ({ key: 'site:' + s.key, icon: favOf({ url: s.url }), title: s.name, hl: q, sub: 'Site shortcut', right: qspKey('Alt ' + s.key, true), goal: siteGoal(s),
           run: alt => { opts.close(); if (alt) chrome.tabs.create({ windowId, url: s.url, active: true }); else window.__ocwSites.jump(s.key); } }));
       const f = (typeof st.first === 'function' ? st.first() : st.first) || q;
       const u = q ? urlish(opts.firstRow ? f : q) : '';
@@ -7988,9 +8164,9 @@
       const m = {
         q, tabs: openTabs.map(tabRow), sites: siteRows, acts: [], hist: [], marks: [],
         raw: q && prev ? { hist: prev.hist.filter(i => hit(i.title, i.url)), marks: prev.marks.filter(b => hit(b.title, b.url)) } : { hist: [], marks: [] },
-        urlRow: u ? { key: 'url', icon: QI.globe, title: 'Open ' + u.replace(/^https?:\/\//, ''), subUrl: u, right: QI.enter, run: alt => nav(u, alt) }
-          : (q && opts.firstRow ? { key: 'first', icon: QI.search, title: `Search "${f}"` + (qsEngine !== 'default engine' ? ' on ' + qsEngine : ''), sub: '', right: QI.enter, run: async alt => nav(await searchUrl(f), alt) } : null),
-        searchRow: q && !u && !opts.firstRow ? { key: 'search', icon: QI.search, title: `Search "${q}"` + (qsEngine !== 'default engine' ? ' on ' + qsEngine : ''), sub: '', run: async alt => nav(await searchUrl(q), alt) } : null,
+        urlRow: u ? { key: 'url', icon: QI.globe, title: 'Open ' + u.replace(/^https?:\/\//, ''), subUrl: u, right: QI.enter, goal: { url: u }, run: alt => nav(u, alt) }
+          : (q && opts.firstRow ? { key: 'first', goal: searchGoal(), icon: QI.search, title: `Search "${f}"` + (qsEngine !== 'default engine' ? ' on ' + qsEngine : ''), sub: '', right: QI.enter, run: async alt => nav(await searchUrl(f), alt) } : null),
+        searchRow: q && !u && !opts.firstRow ? { key: 'search', goal: searchGoal(), icon: QI.search, title: `Search "${q}"` + (qsEngine !== 'default engine' ? ' on ' + qsEngine : ''), sub: '', run: async alt => nav(await searchUrl(q), alt) } : null,
       };
       if (opts.input && m.urlRow) m.urlRow.run = () => stForm.requestSubmit();
       palAsyncRows(m, tabs);
@@ -9726,7 +9902,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.23';
+    const FROST_VERSION = '1.0.24';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
@@ -10057,6 +10233,16 @@
       });
       idleRow.append(idleBox);
       layoutPage.querySelector('section').append(idleRow);
+      const readyRow = h('label', 'ocw-about-row', '<span>Get ready before you click<small class="ocw-ai-hint">A sleeping tab wakes when you point at it, the tabs of your pinned and shortcut sites stay loaded, and Frost connects early to the site you are about to open.</small></span>');
+      const readyBox = Object.assign(h('input', 'ocw-setting-ready'), { type: 'checkbox', checked: readyOn });
+      readyBox.onchange = () => chrome.storage.local.set({ [READY_KEY]: readyBox.checked }, () => {
+        if (chrome.runtime.lastError) {
+          readyBox.checked = readyOn;
+          window.__ocwSites?.toast({ title: 'Could not save the preference.' });
+        }
+      });
+      readyRow.append(readyBox);
+      layoutPage.querySelector('section').append(readyRow);
       if (holidaySeason()) {
         const holidayRow = h('label', 'ocw-about-row', '<span>Holiday decoration<small class="ocw-ai-hint">Snow on the Start Page, lights in the bar and a hat on the Frost mark. Goes away by itself after January 6.</small></span>');
         const holidayBox = Object.assign(h('input', 'ocw-setting-holiday'), { type: 'checkbox', checked: holidayOn });
