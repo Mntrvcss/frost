@@ -3760,6 +3760,8 @@ body > .ocw-winctl ~ .ocw-winctl { display: none !important; }
 :root[data-ocw-layout]:not(.ocw-wfs).ocw-rail-folded #browser:not(.fullscreen) .ocw-rail-edge {
   display: block; position: fixed; z-index: 35; inset: 40px auto 0 0; width: 6px; -webkit-app-region: no-drag;
 }
+/* Windows keeps the outer 5px of a window that is not maximized for resizing: 1px was left to aim at. */
+:root[data-ocw-layout]:not(.ocw-wfs,.ocw-max).ocw-rail-folded #browser:not(.fullscreen) .ocw-rail-edge { width: 16px; }
 :root[data-ocw-layout].ocw-rail-peeking:not(.ocw-wfs) #browser:not(.fullscreen) .ocw-rail {
   inset: 40px auto 0 0; width: var(--d-peek-width); border: 0; border-radius: 0;
   background: var(--d-page) !important; box-shadow: 6px 0 10px -4px #0006;

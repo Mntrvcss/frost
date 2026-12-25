@@ -753,8 +753,11 @@
 
   // Vivaldi restores the state the window had at exit, so closing it from the taskbar while minimized makes
   // the next launch start minimized, and it forgets that the window was maximized. Remember the last visible
-  // state and bring the window back once per launch. chrome.storage.session marks the launch as handled, so
-  // a UI reload or a later minimize is left alone.
+  // state (of the window used last) and bring the window back once per launch. chrome.storage.session marks the
+  // launch as handled, so a UI reload or a later minimize is left alone.
+  // Private and new windows: Vivaldi asks for a maximized one when it is used maximized, but the request gets
+  // lost and they open small. Each new window corrects that itself, because opening a private window reports
+  // nothing to the one that asked.
   const WIN_KEY = 'ocw-win-state', BOOT_KEY = 'ocw-win-boot';
   let winBooted = false, winSaved = '', winSaveTimer = 0;
   function saveWinState() {
@@ -762,17 +765,41 @@
     clearTimeout(winSaveTimer);
     winSaveTimer = setTimeout(() => chrome.windows.getCurrent(w => {
       if (chrome.runtime.lastError || !w || w.type !== 'normal' || w.incognito) return;
-      if (w.state === winSaved || (w.state !== 'maximized' && w.state !== 'normal')) return;
+      if (w.state !== 'maximized' && w.state !== 'normal') return;
       winSaved = w.state;
-      chrome.storage.local.set({ [WIN_KEY]: winSaved }, () => void chrome.runtime.lastError);
+      // Another window may have saved a different state since this one did.
+      chrome.storage.local.get(WIN_KEY, d => {
+        if (!chrome.runtime.lastError && d[WIN_KEY] !== w.state) chrome.storage.local.set({ [WIN_KEY]: w.state }, () => void chrome.runtime.lastError);
+      });
     }), 400);
   }
-  disposers.push(() => { winBooted = false; clearTimeout(winSaveTimer); });
+  const onWinUsed = id => { if (id === windowId) saveWinState(); };
+  chrome.windows.onFocusChanged.addListener(onWinUsed);
+  disposers.push(() => { winBooted = false; clearTimeout(winSaveTimer); chrome.windows.onFocusChanged.removeListener(onWinUsed); });
+  const BORN_KEY = 'ocw-win-born';
+  async function growNewWindow() {
+    if (sessionStorage.getItem(BORN_KEY)) return; // a UI reload, not a new window
+    sessionStorage.setItem(BORN_KEY, '1');
+    for (let i = 0; i < 20 && !appearanceDisposed; i++) {
+      const w = await chrome.windows.getCurrent({ populate: true });
+      const want = w.state === 'minimized' ? winSaved || 'maximized' : w.state === 'normal' && winSaved === 'maximized' ? winSaved : '';
+      if (w.type !== 'normal' || !want) return;
+      if (w.tabs?.length) {
+        // Tab and window ids share one counter: a tab dragged out of another window is older than its new
+        // window, and that window stays where it was dropped.
+        if (w.tabs.length === 1 && w.tabs[0].id > w.id) await chrome.windows.update(w.id, { state: want });
+        return;
+      }
+      await new Promise(r => setTimeout(r, 50));
+    }
+  }
   (async () => {
     try {
       const mark = (await chrome.storage.session.get(BOOT_KEY))[BOOT_KEY];
       winSaved = (await chrome.storage.local.get(WIN_KEY))[WIN_KEY] || '';
-      if (!mark) {
+      const priv = (await chrome.windows.getCurrent()).incognito;
+      if (mark || priv) await growNewWindow();
+      else {
         const want = winSaved || 'maximized';
         let restoring = false;
         // Vivaldi applies its own saved state during the first seconds and can undo ours, hence the loop.
@@ -787,8 +814,8 @@
           }
           await new Promise(r => setTimeout(r, 100));
         }
-        await chrome.storage.session.set({ [BOOT_KEY]: 1 });
       }
+      if (!mark) await chrome.storage.session.set({ [BOOT_KEY]: 1 });
     } catch { /* the window keeps the state Vivaldi gave it */ }
     winBooted = true;
     saveWinState();
@@ -4204,7 +4231,7 @@
   // via hold(margin turned into the same transform) > out. The webview is only
   // resized at the "on"/"hold" swaps, never per frame.
   const PUSH_MS = 150; // opening; closing takes 110 (custom.css, --push-in)
-  const LEAVE_PAGE = 120, LEAVE_PANEL = 200; // how long the pointer may be outside before the panel closes
+  const LEAVE_PAGE = 120, LEAVE_PANEL = 200, LEAVE_EDGE = 600, LEAVE_BORDER = 4000; // how long the pointer may be outside before the panel closes
   const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
   let pushCancel = null;
   let pushByHover = false; // opened from the left edge: closes again when the pointer leaves
@@ -4309,7 +4336,7 @@
     if (reducedMotion.matches || gaming || s === 'from' || pushInert()) return false;
     if (s === 'on') { pushSet('hold'); void rail.offsetWidth; }
     pushSet('out');
-    pushAfter(hideRailNow);
+    pushAfter(() => { hideRailNow(); if (cameBack() && railEdge.matches(':hover')) openFromEdge(); });
     return true;
   }
   function toggleTabsPanel() {
@@ -4363,15 +4390,20 @@
     hideRailPreview();
     syncRailToggle();
   }
-  function scheduleRailDismiss() {
+  // For the browser a pointer on the resize border has left the window; only its position tells it is still there.
+  const onBorder = e => e?.relatedTarget === null && e.clientX >= 0 && e.clientX < 8 && e.clientY >= 40 && !rootCls.contains('ocw-max');
+  function scheduleRailDismiss(e) {
     clearTimeout(railTimer);
+    // Out through the window's left edge: resting on its resize border still counts as being at the edge. Past it
+    // the pointer overshot, so there is time to come back.
+    const wait = onBorder(e) ? LEAVE_BORDER : e?.relatedTarget === null && e.clientX < 0 && !rootCls.contains('ocw-max') ? LEAVE_EDGE : LEAVE_PANEL;
     const held = () => pushState() && !pushByHover;
     if (!peeking() || held()) return;
     railTimer = setTimeout(() => {
       if (splitDrag || held() || rail.matches(':hover,:focus-within') || railEdge.matches(':hover') || rail.contains(popAnchor) ||
           document.querySelector('.ocw-ws-picker:not([hidden]),.ocw-arch-panel:not([hidden])')) return;
       dismissRail();
-    }, LEAVE_PANEL);
+    }, wait);
   }
   function peekRail() {
     if (!usesRail() || !rootCls.contains('ocw-rail-folded')) return;
@@ -4391,11 +4423,42 @@
     }
     syncRailToggle();
   }
-  railEdge.onmouseenter = () => {
+  const openFromEdge = () => {
     if (pushLayout() && !pushState() && !peeking()) { setHoverPush(true); openPush(); } else peekRail();
   };
+  // A window that is not maximized has no screen edge to stop the pointer, and Windows keeps its outer 5px for
+  // resizing. The strip is wider there (CSS) and opens the panel once the pointer has been slowing down on it for
+  // a moment: on its way out of the window it crosses faster than that. Only movements count: a pointer that goes
+  // on to the page or out of the window may never report that it left the strip, nor that it is back.
+  const EDGE_REST = 20, EDGE_GAP = 250, EDGE_BACK = 400;
+  let edgeSince = 0, edgeLast = -EDGE_GAP, backAt = -EDGE_BACK;
+  // Back while the panel slides out: it opens again when the slide ends.
+  const noteBack = e => { if (pushState() === 'out') backAt = e.timeStamp; };
+  const cameBack = () => performance.now() - backAt < EDGE_BACK;
+  railEdge.onmouseenter = e => {
+    noteBack(e);
+    if (rootCls.contains('ocw-max') || peeking() || cameBack()) openFromEdge();
+  };
+  railEdge.onmousemove = e => {
+    if (e.timeStamp - edgeLast > EDGE_GAP) edgeSince = e.timeStamp;
+    edgeLast = e.timeStamp;
+    noteBack(e);
+    if (!peeking() && e.timeStamp - edgeSince >= EDGE_REST) openFromEdge();
+  };
   railEdge.onmouseleave = rail.onmouseleave = rail.onfocusout = scheduleRailDismiss;
-  rail.onmouseenter = () => clearTimeout(railTimer);
+  // The pointer went on to the resize border before the strip opened the panel. At the left end of the screen there
+  // is nowhere else to go, so speed does not matter there.
+  const onEdgeOut = e => {
+    if (e.buttons || peeking() || !onBorder(e) || !railEdge.getClientRects().length) return;
+    const slow = e.timeStamp - edgeLast < EDGE_GAP && e.timeStamp - edgeSince >= EDGE_REST;
+    if (slow || (screenX <= screen.availLeft && screen.availLeft <= 0)) { openFromEdge(); scheduleRailDismiss(e); }
+  };
+  document.addEventListener('mouseout', onEdgeOut, true);
+  // On the border nothing reports that the pointer moved on to another window, but using that window does.
+  const onOtherWindow = id => { if (id !== windowId && peeking()) scheduleRailDismiss(); };
+  chrome.windows.onFocusChanged.addListener(onOtherWindow);
+  disposers.push(() => { document.removeEventListener('mouseout', onEdgeOut, true); chrome.windows.onFocusChanged.removeListener(onOtherWindow); });
+  rail.onmouseenter = e => { noteBack(e); clearTimeout(railTimer); };
   railToggle.setAttribute('aria-expanded', 'true');
   let dropTimer, dropPassive = false;
   const openTabsAnchor = () => topTabs.classList.contains('ocw-only-tab') ? plusTab : railToggle;
@@ -9902,7 +9965,7 @@
   // The settings page is rendered inside this UI document (.vivaldi-settings); CSS does the restyling,
   // this adds the few elements CSS cannot (brand, About Frost, title). Native controls are never touched.
   {
-    const FROST_VERSION = '1.0.24';
+    const FROST_VERSION = '1.0.25';
     const RELEASES = 'https://github.com/Mntrvcss/frost/releases';
     // The Frost mark (six-spoke asterisk, as in LOGO) drawn in currentColor for toasts and menu rows.
     const SNOW = '<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" aria-hidden="true"><path d="M8 1.75v12.5M2.6 4.88l10.8 6.24M2.6 11.12l10.8-6.24"/></svg>';
